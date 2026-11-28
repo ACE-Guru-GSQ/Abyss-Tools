@@ -68,11 +68,6 @@ class PrivilegeTierTest {
     }
 
     @Test
-    fun `Shizuku root 不单独升档`() {
-        assertEquals(PrivilegeTier.SENIOR, snapshot(Capability.SHIZUKU_SHELL, Capability.SHIZUKU_ROOT).tier)
-    }
-
-    @Test
     fun `allows 是超集判定且档位不参与放行`() {
         // SENIOR 用户 + 安装未知应用：按能力集合可以打开 app-builder（required = SH + INST），
         // 即使 app-builder 的推荐档位是 abyss-max。

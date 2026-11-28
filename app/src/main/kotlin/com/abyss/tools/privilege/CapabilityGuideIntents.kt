@@ -25,7 +25,7 @@ object CapabilityGuideIntents {
         onRequestShizukuPermission: () -> Unit,
         onOpenShizuku: () -> Unit,
     ): Boolean = when (capability) {
-        Capability.SHIZUKU_SHELL, Capability.SHIZUKU_ROOT -> {
+        Capability.SHIZUKU_SHELL -> {
             val running = shizukuStatus as? ShizukuStatus.Running
             if (running != null && !running.authorized) {
                 // NB-SH-001：请求本身可能因为 binder 未送达 / 旧服务端 /
