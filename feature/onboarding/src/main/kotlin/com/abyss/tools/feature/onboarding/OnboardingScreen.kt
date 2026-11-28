@@ -471,7 +471,17 @@ private fun ShizukuSetupStep(
             }
         } else if (!running.authorized) {
             Button(onClick = onRequestPermission) { Text("立即授权") }
+            // NB-SH-001：曾勾过「拒绝且不再询问」时应用内请求不会再弹窗，
+            // 保留一条永远可达的手动路径（Shizuku → 授权管理）。
+            OutlinedButton(onClick = onOpenShizuku) { Text("去授权管理") }
         }
+    }
+    if (running != null && !running.authorized) {
+        Text(
+            text = "授权无反应请点「去授权管理」，旧版 Shizuku 请升级到 13.x",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     PermissionCard(
         title = "无线调试激活教程（Android 11+，推荐）",

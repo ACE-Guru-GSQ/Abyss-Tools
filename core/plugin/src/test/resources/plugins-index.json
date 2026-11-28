@@ -36,7 +36,12 @@
         "v0.4 路径二：内置工具链 aapt2 + 固定壳 DEX（资源 / HTML 打包）",
         "v0.5 路径三：标准 Gradle 构建（ARM64 工具链 + 资源约束）",
         "v0.6 三选一交互层：预检提示 / 推荐标记 / 失败切换"
-      ]
+      ],
+      "changelogUrl": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-app-builder/main/CHANGELOG.md",
+      "antiFeatures": [
+        "Experimental"
+      ],
+      "signatureSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     {
       "id": "abyss-plugin-virus-guard",
@@ -63,7 +68,8 @@
         "v0.3 本地特征引擎：ClamAV 签名库移植 + 哈希黑名单",
         "v0.4 VirusTotal 云查询（限额调度 + 结果缓存）",
         "v0.5 全盘扫描与处置面板（隔离 / 卸载引导 / 白名单）"
-      ]
+      ],
+      "changelogUrl": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-virus-guard/main/CHANGELOG.md"
     },
     {
       "id": "abyss-plugin-linux",
@@ -99,18 +105,38 @@
               "id": "PROOT_USERLAND",
               "kernel": "shared-android",
               "coldStartMs": 8000,
-              "features": ["EXEC", "PTY", "FILE_IO", "PKG_INSTALL"],
-              "assets": ["rootfs", "toolchain"]
+              "features": [
+                "EXEC",
+                "PTY",
+                "FILE_IO",
+                "PKG_INSTALL"
+              ],
+              "assets": [
+                "rootfs",
+                "toolchain"
+              ]
             },
             {
               "id": "QEMU_VM",
               "kernel": "guest-linux",
               "coldStartMs": 180000,
-              "features": ["EXEC", "PTY", "FILE_IO", "PKG_INSTALL", "VNC", "SNAPSHOT", "PORT_FORWARD"],
-              "assets": ["image"]
+              "features": [
+                "EXEC",
+                "PTY",
+                "FILE_IO",
+                "PKG_INSTALL",
+                "VNC",
+                "SNAPSHOT",
+                "PORT_FORWARD"
+              ],
+              "assets": [
+                "image"
+              ]
             }
           ],
-          "arch": ["arm64"],
+          "arch": [
+            "arm64"
+          ],
           "limits": {
             "maxMemoryMb": 2048,
             "maxExecTimeoutSec": 1800,
@@ -133,7 +159,8 @@
         "v0.3 跨插件能力绑定：SessionGrant + 受限 ILinuxSession 代理",
         "v0.4 QEMU 域：TCG 引擎 + 镜像 + VNC 回环 + 快照",
         "v0.5 资产差量：vcdiff 差量更新与配额 LRU 收口"
-      ]
+      ],
+      "changelogUrl": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-linux/main/CHANGELOG.md"
     }
   ]
 }

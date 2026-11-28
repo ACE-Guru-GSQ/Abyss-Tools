@@ -544,6 +544,8 @@ fun AbyssRoot(
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
                                     onBack = { backStack.pop() },
+                                    privilegeSnapshot = privilegeSnapshot,
+                                    onOpenCapability = onOpenCapability,
                                 )
 
                                 ToolCatalog.ID_MODEL_DISGUISE -> ModelSpoofScreen(
@@ -564,6 +566,8 @@ fun AbyssRoot(
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
                                     onBack = { backStack.pop() },
+                                    privilegeSnapshot = privilegeSnapshot,
+                                    onOpenCapability = onOpenCapability,
                                 )
 
                                 ToolCatalog.ID_LOCATION_DISGUISE -> LocationSpoofScreen(
@@ -573,6 +577,8 @@ fun AbyssRoot(
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
                                     onBack = { backStack.pop() },
+                                    privilegeSnapshot = privilegeSnapshot,
+                                    onOpenCapability = onOpenCapability,
                                 )
 
                                 // ── v0.4：七个内置工具落地真实功能页 ──────────────────

@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.OverlayCommands
 import com.abyss.tools.core.shell.ShellGateway
@@ -70,6 +72,9 @@ fun SignalSpoofScreen(
     onRequestShizukuPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
     onBack: () -> Unit,
+    /** 审查修正 0.7：四件套统一接线 —— 快照驱动泛化守卫横幅 + 五级模式卡。 */
+    privilegeSnapshot: PrivilegeSnapshot? = null,
+    onOpenCapability: (Capability) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -171,7 +176,28 @@ fun SignalSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { ShizukuGuardBanner(shizukuStatus, onRequestShizukuPermission, onOpenShizuku) }
+            item {
+                // 审查修正 0.7：四件套统一接快照 —— 泛化守卫（本页仅需 Shizuku）。
+                CapabilityGuardBanner(
+                    required = setOf(Capability.SHIZUKU_SHELL),
+                    snapshot = privilegeSnapshot,
+                    shizukuStatus = shizukuStatus,
+                    onRequestPermission = onRequestShizukuPermission,
+                    onOpenShizuku = onOpenShizuku,
+                    onOpenCapability = onOpenCapability,
+                )
+            }
+
+            // ── 伪装模式（审查修正 0.7：四件套统一接五级模式卡）──────
+            item {
+                SectionHeader(title = "伪装模式")
+                DisguiseModeCard(
+                    snapshot = privilegeSnapshot ?: PrivilegeSnapshot(),
+                    preferred = settings.disguiseMode,
+                    onPrefer = { settings.disguiseMode = it },
+                    onOpenCapability = onOpenCapability,
+                )
+            }
 
             // ══ 1. 状态栏信号显示伪装（覆盖层）════════════════════════
             item {
