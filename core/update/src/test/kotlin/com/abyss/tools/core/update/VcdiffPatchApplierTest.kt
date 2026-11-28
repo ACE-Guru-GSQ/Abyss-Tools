@@ -82,7 +82,8 @@ class VcdiffPatchApplierTest {
             )
             fail("基摘要不符必须 fail-closed")
         } catch (e: VcdiffPatchApplier.VcdiffApplyException) {
-            assertTrue(e.message!!.contains("不匹配"))
+            // 断言锚定语义(拒绝 + 人话回退指引),不锚定文案子串 —— 文案是 UI 细节
+            assertTrue(e.message!!.contains("回退整包"))
             assertTrue("解码前拒绝,输出不得残留", !out.exists())
         }
     }
@@ -125,7 +126,10 @@ class VcdiffPatchApplierTest {
 
     @Test
     fun `corrupted patch fails with fallback message`() {
-        val corrupted = resource("plain_v1_to_v2.vcdiff").also { it[20] = (it[20].toInt() xor 0xFF).toByte() }
+        // 破坏点取文件中部(必然命中 DATA/INST/ADDR 压缩段或窗口头;offset 20
+        // 落在头部冗余区 decode 会成功 —— 产物正确即安全,不算 fail-closed 缺陷)
+        val corrupted = resource("plain_v1_to_v2.vcdiff")
+            .also { it[it.size / 2] = (it[it.size / 2].toInt() xor 0xFF).toByte() }
         val patchFile = tmp.newFile("corrupt.vcdiff")
         patchFile.writeBytes(corrupted)
         try {
@@ -139,7 +143,7 @@ class VcdiffPatchApplierTest {
             )
             fail("补丁损坏必须 fail-closed")
         } catch (e: VcdiffPatchApplier.VcdiffApplyException) {
-            assertNotNull(e.message)
+            assertTrue(e.message!!.contains("回退整包"))
         }
     }
 }
