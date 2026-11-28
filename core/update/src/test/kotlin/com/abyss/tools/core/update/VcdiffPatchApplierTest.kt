@@ -82,8 +82,8 @@ class VcdiffPatchApplierTest {
             )
             fail("基摘要不符必须 fail-closed")
         } catch (e: VcdiffPatchApplier.VcdiffApplyException) {
-            // 断言锚定语义(拒绝 + 人话回退指引),不锚定文案子串 —— 文案是 UI 细节
-            assertTrue(e.message!!.contains("回退整包"))
+            // 断言锚定语义(拒绝 + 人话回退指引);失败时输出实际 message 供定位
+            assertTrue("actual message = " + e.message, e.message!!.contains("回退整包"))
             assertTrue("解码前拒绝,输出不得残留", !out.exists())
         }
     }
