@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.abyss.tools.core.update.VcdiffPatchApplier
 
 /**
  * 更新编排器：检查 → 下载 → 校验 → （应用 / 安装）。
@@ -25,6 +26,10 @@ class UpdateManager(
     private val apkGateway: ApkInstallGateway? = null,
     versionSigned: SignedHttpTransport? = null,
     private val changelogSigned: SignedHttpTransport? = null,
+    /** BUG-P1（补丁更新排查报告 §五·P1-2）：patches.json 读取点 —— 缺省
+     *  null = 不消费补丁链（旧行为）。装配处注入 AbyssChannels.PATCHES_JSON
+     *  后,跨版本补丁链回放即可用。 */
+    private val patchesJsonUrl: String? = null,
 ) {
     // versionSigned 非空 → version.json 走 .minisig detached 验签（fail-closed）；
     // 为空 → 保持旧行为（过渡兼容期）。
@@ -32,6 +37,7 @@ class UpdateManager(
         transport = transport,
         versionJsonUrl = versionJsonUrl,
         signedTransport = versionSigned,
+        patchesJsonUrl = patchesJsonUrl,
     )
     private val applier: PatchApplier = ZipPatchApplier()
 
@@ -63,6 +69,45 @@ class UpdateManager(
     ): Result<File> = download(info.url, fileNameOf(info.url), onProgress)
 
     fun verify(file: File, expectedSha256: String?): Boolean = Digests.verify(file, expectedSha256)
+
+    /**
+     * BUG-P1（补丁更新排查报告 §五·P1-1）：增量补丁合成管线 ——
+     * 下载补丁（.part 续传）→ 验补丁 SHA-256 → vcdiff 合成（基/目标双重
+     * 校验内建,见 [VcdiffPatchApplier]）→ 返回可安装的目标 APK。
+     *
+     * 任何一步失败 → Result.failure,调用方回退整包 [downloadVerifiedApk]
+     * （合成绝不产生半截可安装文件:目标 SHA-256 不符即清理输出）。
+     * [patch.baseSha256] 为 null（旧清单）→ 直接失败并提示走整包。
+     *
+     * @param baseApk 设备上当前已装版本的 APK 文件（applicationInfo.sourceDir）
+     */
+    suspend fun downloadAndSynthesize(
+        patch: PatchInfo,
+        targetSha256: String,
+        targetSizeBytes: Long,
+        baseApk: File,
+        onProgress: (readBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (patch.baseSha256.isNullOrBlank()) {
+                throw IOException("通道未提供补丁基版本摘要 —— 无法合成，请使用整包更新")
+            }
+            val patchFile = downloadPatch(patch, onProgress).getOrThrow()
+            if (!Digests.verify(patchFile, patch.sha256)) {
+                runCatching { patchFile.delete() }
+                throw IOException("补丁 SHA-256 校验失败 —— 已丢弃下载（fail-closed）")
+            }
+            val output = File(cacheDir, "synthesized-${patch.toTag ?: "next"}.apk")
+            VcdiffPatchApplier().apply(
+                baseApk = baseApk,
+                expectedBaseSha256 = patch.baseSha256!!,
+                patch = patchFile,
+                expectedTargetSha256 = targetSha256,
+                expectedTargetSize = targetSizeBytes,
+                output = output,
+            )
+        }
+    }
 
     /**
      * 覆盖更新专用管线（v0.7.8）：下载 → SHA-256 校验 → 失败即弃 →
