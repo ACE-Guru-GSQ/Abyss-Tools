@@ -152,6 +152,19 @@ class SettingsRepository(context: Context) {
 
     private var _dynamicColor by mutableStateOf(prefs.getBoolean(KEY_DYNAMIC_COLOR, false))
 
+    private var _secureScreen by mutableStateOf(prefs.getBoolean(KEY_SECURE_SCREEN, false))
+
+    /**
+     * 防截屏 FLAG_SECURE（N-PRV-001 FR-001）：作用于本 App 窗口，
+     * 状态持久化；MainActivity 按此值重算窗口 flag（开关即时生效）。
+     */
+    var secureScreen: Boolean
+        get() = _secureScreen
+        set(value) {
+            _secureScreen = value
+            prefs.edit().putBoolean(KEY_SECURE_SCREEN, value).apply()
+        }
+
     /**
      * 跟随壁纸动态取色（v0.8.0，Material You）：Android 12+ 生效 ——
      * 整套 M3 色板从壁纸种子色派生；老系统 / 关闭时回落深渊默认色板。
@@ -218,6 +231,7 @@ class SettingsRepository(context: Context) {
         const val KEY_ONBOARDING_DONE = "onboarding_completed"
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
     }
@@ -376,6 +390,7 @@ fun SettingsSectionScreen(
         )
         when (sectionId) {
             SettingsSections.PERMISSION -> PermissionSectionPage(
+                settings = settings,
                 onRestartOnboarding = onRestartOnboarding,
             )
             SettingsSections.APPEARANCE -> AppearanceSectionPage(
@@ -403,7 +418,10 @@ fun SettingsSectionScreen(
 }
 
 @Composable
-private fun PermissionSectionPage(onRestartOnboarding: (() -> Unit)?) {
+private fun PermissionSectionPage(
+    settings: SettingsRepository,
+    onRestartOnboarding: (() -> Unit)?,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -413,10 +431,44 @@ private fun PermissionSectionPage(onRestartOnboarding: (() -> Unit)?) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SectionHeader(title = "权限与引导")
+        // N-PRV-001：防截屏开关（零授权；隐私守卫页同款状态源）
+        Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+            SecureScreenCard(settings)
+        }
         if (onRestartOnboarding != null) {
-            Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                 OnboardingSectionCard(onRestart = onRestartOnboarding)
             }
+        }
+    }
+}
+
+@Composable
+private fun SecureScreenCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "防截屏（FLAG_SECURE）",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "系统截图 / 录屏 / 最近任务缩略图无法捕获本 App 内容",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.secureScreen,
+                onCheckedChange = { settings.secureScreen = it },
+            )
         }
     }
 }

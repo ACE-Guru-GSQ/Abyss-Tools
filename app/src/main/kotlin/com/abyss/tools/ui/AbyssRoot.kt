@@ -68,6 +68,7 @@ import com.abyss.tools.feature.navhub.ToolScreen
 import com.abyss.tools.feature.netaudit.NetAuditScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
 import com.abyss.tools.feature.plugins.PluginHubScreen
+import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
 import com.abyss.tools.feature.sandbox.SandboxScreen
 import com.abyss.tools.feature.scriptlab.ScriptLabScreen
@@ -679,6 +680,19 @@ fun AbyssRoot(
                                 ToolCatalog.ID_WIDGET_STUDIO -> WidgetStudioScreen(
                                     onOpenTool = { backStack.push(Screen.Tool(it)) },
                                     onBack = { backStack.pop() },
+                                )
+
+                                // ── N-PRV-001（v0.10.10）：隐私守卫占位转正 ──
+                                ToolCatalog.ID_PRIVACY_GUARD -> PrivacyGuardScreen(
+                                    gateway = registry.shellGateway,
+                                    shizukuStatus = shizukuStatus,
+                                    onRequestShizukuPermission = onRequestShizukuPermission,
+                                    onOpenShizuku = onOpenShizuku,
+                                    onBack = { backStack.pop() },
+                                    secureScreen = settings.secureScreen,
+                                    onSecureScreenChange = { settings.secureScreen = it },
+                                    privilegeSnapshot = privilegeSnapshot,
+                                    onOpenCapability = onOpenCapability,
                                 )
 
                                 // ── 其余工具：通用占位页（内置卡 / 插件卡 / 路线图卡）──
