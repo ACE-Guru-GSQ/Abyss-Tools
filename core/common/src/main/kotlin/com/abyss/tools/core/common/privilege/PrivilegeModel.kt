@@ -5,7 +5,6 @@ package com.abyss.tools.core.common.privilege
  */
 enum class Capability {
     SHIZUKU_SHELL,        // Shizuku已授权可使用shell
-    SHIZUKU_ROOT,         // Shizuku以root身份运行
     ACCESSIBILITY,        // 无障碍服务已启用
     DEVICE_ADMIN_ACTIVE,  // 设备管理员已激活
     DHIZUKU_ACTIVE,       // Dhizuku已激活

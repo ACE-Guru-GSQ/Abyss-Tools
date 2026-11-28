@@ -9,7 +9,6 @@ import android.provider.Settings
 import com.abyss.tools.core.common.privilege.Capability
 import com.abyss.tools.core.common.privilege.PrivilegeSnapshot
 import com.abyss.tools.core.shell.ShizukuShell
-import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -39,23 +38,11 @@ object PrivilegeProbe {
         var shizukuVersion: Int? = null
         var shizukuVariant: String? = null
 
-        // 1. 探测Shizuku状态
+        // 1. 探测Shizuku状态（本应用不做 root 探测：档位只依据 Shizuku / Dhizuku / 设备管理员）
         val shizukuStatus = ShizukuShell.current()
-        if (shizukuStatus is ShizukuStatus.Running) {
-            if (shizukuStatus.authorized) {
-                capabilities.add(Capability.SHIZUKU_SHELL)
-                shizukuVersion = shizukuStatus.version
-                // 探测Shizuku是否以root身份运行：通过Shizuku shell执行id -u判断uid是否为0
-                try {
-                    val shell = ShizukuShellGateway(timeoutMs = 5000)
-                    val result = shell.exec("id -u").getOrNull()
-                    if (result?.isSuccess == true && result.stdout.trim() == "0") {
-                        capabilities.add(Capability.SHIZUKU_ROOT)
-                    }
-                } catch (_: Exception) {
-                    // 探测失败则认为非root，不影响主流程
-                }
-            }
+        if (shizukuStatus is ShizukuStatus.Running && shizukuStatus.authorized) {
+            capabilities.add(Capability.SHIZUKU_SHELL)
+            shizukuVersion = shizukuStatus.version
         }
         // 探测Shizuku变体（Sui/Shevery/Shizuku+）
         shizukuVariant = detectShizukuVariant(context)
