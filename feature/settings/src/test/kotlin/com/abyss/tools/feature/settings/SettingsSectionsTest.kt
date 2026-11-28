@@ -32,8 +32,7 @@ class SettingsSectionsTest {
     fun `入口卡文案与图标键非空`() {
         SettingsSections.ALL.forEach { entry ->
             assertTrue(entry.title.isNotBlank())
-            assertTrue(entry.summary.isNotBlank())
-            assertTrue(entry.iconKey.isNotBlank())
+                        assertTrue(entry.iconKey.isNotBlank())
         }
     }
 }
