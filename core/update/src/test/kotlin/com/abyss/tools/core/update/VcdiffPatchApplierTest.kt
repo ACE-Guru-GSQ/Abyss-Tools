@@ -84,7 +84,8 @@ class VcdiffPatchApplierTest {
         } catch (e: VcdiffPatchApplier.VcdiffApplyException) {
             // 断言锚定语义(拒绝 + 人话回退指引);失败时输出实际 message 供定位
             assertTrue("actual message = " + e.message, e.message!!.contains("回退整包"))
-            assertTrue("解码前拒绝,输出不得残留", !out.exists())
+            // tmp.newFile 已建空文件:语义 = 无产物字节(length==0),非 !exists
+            assertTrue("解码前拒绝,输出不得残留", out.length() == 0L)
         }
     }
 
