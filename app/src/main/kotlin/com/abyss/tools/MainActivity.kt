@@ -1,10 +1,12 @@
 package com.abyss.tools
 
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,10 +28,28 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // N-PRV-001 FR-001：防截屏开关 —— 首帧即生效（设置仓储在
+        // Application.onCreate 已就绪，ServiceRegistry.ready 先于 Activity）。
+        if (ServiceRegistry.ready && ServiceRegistry.settings.secureScreen) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
         setContent {
             // v0.8.0：动态取色（Material You）—— 读取设置仓储的 Compose 状态，
             // 开关切换即时重换整套色板；老系统 / 关闭档回落深渊默认色板。
             val registry = ServiceRegistry
+
+            // FR-001 后半：开关变更即时生效（隐私守卫页 / 设置页切换 →
+            // 窗口 flag 同步重算；幂等 add/clear，重组频次无关紧要）。
+            val secureScreen = registry.settings.secureScreen
+            SideEffect {
+                if (secureScreen) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
             AbyssTheme(dynamicColor = registry.settings.dynamicColor) {
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
                 // ARC-011（v0.10.2）：权限能力快照 —— 仪表盘档位徽章 / 功能页门禁 /

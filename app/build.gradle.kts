@@ -150,6 +150,7 @@ dependencies {
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))
+    implementation(project(":feature:privacyguard")) // N-PRV-001：隐私守卫
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
