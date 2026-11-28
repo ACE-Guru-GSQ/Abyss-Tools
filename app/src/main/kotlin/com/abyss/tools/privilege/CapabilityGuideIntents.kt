@@ -25,7 +25,7 @@ object CapabilityGuideIntents {
         onRequestShizukuPermission: () -> Unit,
         onOpenShizuku: () -> Unit,
     ): Boolean = when (capability) {
-        Capability.SHIZUKU_SHELL, Capability.SHIZUKU_ROOT -> {
+        Capability.SHIZUKU_SHELL -> {
             val running = shizukuStatus as? ShizukuStatus.Running
             if (running != null && !running.authorized) onRequestShizukuPermission() else onOpenShizuku()
             true

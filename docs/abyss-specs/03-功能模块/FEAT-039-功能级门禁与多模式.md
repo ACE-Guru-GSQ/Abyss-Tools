@@ -57,7 +57,7 @@
 | 只读 / 执行双模式 | `app-manager` `system-control` `shizuku-kit` `terminal` `script-lab` `task-blueprint` `battery-disguise` `location-disguise` `signal-disguise` `model-disguise` | SHIZUKU_SHELL | 只读 / 预览 = ∅；执行 = SHIZUKU_SHELL；自动确认 = SHIZUKU_SHELL+ACCESSIBILITY；状态栏覆盖层 = OVERLAY；档案注入 = DHIZUKU_ACTIVE+DEVICE_ADMIN_ACTIVE |
 | Shizuku 主力 | `sandbox-space` `dual-open` | SHIZUKU_SHELL | 多用户基础 = SHIZUKU_SHELL；DO 托管 = DHIZUKU_ACTIVE+DEVICE_ADMIN_ACTIVE |
 | 组合档 | `automation` | SHIZUKU_SHELL+ACCESSIBILITY | 编排编辑 = ∅；命令编排 = SHIZUKU_SHELL；代点 = ACCESSIBILITY |
-| 引擎级插件 | `app-builder` `linux-runtime` `virus-guard` | SHIZUKU_SHELL+INSTALL_UNKNOWN（病毒拦截另加 APP_OBSERVE） | 构建 / 安装 / 扫描 / 处置 / PRoot 域 = ∅ / Shizuku 域 / root 域 分列 |
+| 引擎级插件 | `app-builder` `linux-runtime` `virus-guard` | SHIZUKU_SHELL+INSTALL_UNKNOWN（病毒拦截另加 APP_OBSERVE） | 构建 / 安装 / 扫描 / 处置 / PRoot 域 = ∅ / Shizuku 域 分列 |
 
 > `display_tier` 是面向用户的推荐档位；门禁以 `required` 超集判定为准。两者在 `INSTALL_UNKNOWN` / `OVERLAY` 上允许不一致（特殊授权不升档）。
 

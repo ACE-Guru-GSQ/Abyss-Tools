@@ -124,7 +124,6 @@ object ToolCatalog {
     private val OBS = Capability.APP_OBSERVE
     private val DHZ = Capability.DHIZUKU_ACTIVE
     private val DAD = Capability.DEVICE_ADMIN_ACTIVE
-    private val ROOT = Capability.SHIZUKU_ROOT
     private val NONE: Set<Capability> = emptySet()
     private val DO: Set<Capability> = setOf(DHZ, DAD)
 
@@ -170,7 +169,6 @@ object ToolCatalog {
                 modes = listOf(
                     mode("PRoot 域", NONE, "用户态执行，仅本地"),
                     mode("Shizuku 域", setOf(SH), "挂载与网络"),
-                    mode("root 域", setOf(ROOT), "高危动作"),
                 ),
                 guide = ToolGuide.PLUGINS,
             ),
