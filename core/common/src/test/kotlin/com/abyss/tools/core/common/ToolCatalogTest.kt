@@ -156,4 +156,12 @@ class ToolCatalogTest {
             )
         }
     }
+
+    @Test
+    fun `FRAMEWORK 占位已清零（FEAT-041 处置决策）`() {
+        assertEquals(0, ToolCatalog.tools.count { it.status == ToolStatus.FRAMEWORK })
+        // 四个已下线 id 一律不可再被 byId 命中（含 unknown-id fail-closed 路径）
+        listOf("battery-doctor", "code-editor", "privacy-guard", "time-shift")
+            .forEach { assertNull(ToolCatalog.byId(it)) }
+    }
 }
