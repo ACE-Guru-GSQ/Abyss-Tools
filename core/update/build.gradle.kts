@@ -17,6 +17,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    // N-UPD-001:VCDIFF 补丁 LZMA(.xz) 二级压缩段解码(VcdiffDecoder,纯 Java)
+    implementation(libs.xz)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
