@@ -72,12 +72,13 @@ class PluginFrameworkTest {
         )
 
         // T6（N-EXP-001）：透明度可选字段（changelogUrl / antiFeatures / signatureSha256）
+        val t6Builder = index.plugins.first { it.id == "abyss-plugin-app-builder" }
         assertEquals(
             "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-app-builder/main/CHANGELOG.md",
-            builder.changelogUrl,
+            t6Builder.changelogUrl,
         )
-        assertEquals(listOf("Experimental"), builder.antiFeatures)
-        assertEquals("a".repeat(64), builder.signatureSha256)
+        assertEquals(listOf("Experimental"), t6Builder.antiFeatures)
+        assertEquals("a".repeat(64), t6Builder.signatureSha256)
         assertTrue(index.plugins.none { it.id == "abyss-plugin-linux" && it.antiFeatures.isNotEmpty() })
 
         // depends：瘦客户端依赖声明（应用构建器）
