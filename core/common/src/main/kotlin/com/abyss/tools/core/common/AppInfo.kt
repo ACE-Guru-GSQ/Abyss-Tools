@@ -6,8 +6,8 @@ package com.abyss.tools.core.common
  * 与 tools/validate_manifests.py 同源校验 —— 升版只改这里 + 打 tag。
  */
 object AppInfo {
-    const val VERSION_NAME: String = "0.10.10"
-    const val VERSION_CODE: Int = 56
+    const val VERSION_NAME: String = "0.10.11"
+    const val VERSION_CODE: Int = 57
     const val CHANNEL: String = "stable"
     const val BUILD_TYPE: String = "release"
     const val MIN_SDK: Int = 28
