@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +121,7 @@ fun TierBadge(
             if (tier == PrivilegeTier.BASIC) {
                 Spacer(Modifier.size(2.dp))
                 Icon(
-                    imageVector = Icons.Rounded.HelpOutline,
+                    imageVector = Icons.Outlined.HelpOutline,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -199,6 +199,26 @@ fun TierExplanationDialog(
                 snapshot.environmentNotes.forEach { note ->
                     Text(
                         text = note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // 审查修正 0.7（v0.10.7）：ShizukuFacet 的 serverIdentity /
+                // installedVariants 此前无任何 UI 消费方（只有 variantHint 上屏）——
+                // 变体扇出数据链不丢但展示收窄。补进对话框：服务端身份 +
+                // 已装变体（已装 ≠ 活跃，措辞保持「已装」不臆断）。
+                val facet = snapshot.shizuku
+                if (facet.serverIdentity != null || facet.installedVariants.isNotEmpty()) {
+                    val facetText = buildString {
+                        facet.serverIdentity?.let { append("服务端 $it") }
+                        if (facet.installedVariants.isNotEmpty()) {
+                            if (isNotEmpty()) append(" · ")
+                            append("已装 ")
+                            append(facet.installedVariants.joinToString("、"))
+                        }
+                    }
+                    Text(
+                        text = "Shizuku：$facetText",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
