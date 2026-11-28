@@ -90,15 +90,15 @@ object PrivacyTimeline {
     }
 
     /** 事件入时序：先落 DiagnosticsLog（本地滚动文件），再入内存（截断到上限）。 */
-    fun record(events: List<OpsEvent>) {
-        events.forEach { e ->
+    fun record(newEvents: List<OpsEvent>) {
+        newEvents.forEach { e ->
             DiagnosticsLog.info(
                 DiagnosticsLog.Kind.GENERAL,
                 "privacy-watch",
                 "${e.op} ${e.pkg} ${e.kind.name} ${e.detail}",
             )
         }
-        events.forEach { e ->
+        newEvents.forEach { e ->
             if (size() >= MAX_EVENTS) events.removeLast()
             events.addFirst(e)
         }
