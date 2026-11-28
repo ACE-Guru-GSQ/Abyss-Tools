@@ -61,6 +61,13 @@ data class PluginIndexEntry(
     /** 该插件的补丁通道（缺省按约定推导）。 */
     val patchChannel: String? = null,
     val roadmap: List<String> = emptyList(),
+    // ── T6（N-EXP-001）索引透明度可选字段：manifest 有则透传，无则省略 ──
+    /** 透明度标注（F-Droid 风格枚举：Root/Accessibility/Network/Experimental）。 */
+    val antiFeatures: List<String> = emptyList(),
+    /** 插件 APK 签名证书 SHA-256 指纹（各仓 CI 回填；null = 未声明）。 */
+    val signatureSha256: String? = null,
+    /** 插件仓版本日志（CHANGELOG.md raw）。 */
+    val changelogUrl: String? = null,
 ) {
     val versionSemVer: SemVer? get() = SemVer.parse(version)
     val repoUrl: String get() = "https://github.com/$repo"

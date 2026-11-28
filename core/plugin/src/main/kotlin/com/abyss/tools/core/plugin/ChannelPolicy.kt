@@ -66,6 +66,23 @@ object ChannelPolicy {
                 return "APK 资产缺少合法 sha256（fail-closed 拒收）：${entry.id}"
             }
         }
+        // ── T6（N-EXP-001）透明度字段校验（可选，有声明才校验）────────
+        val allowedAnti = setOf("Root", "Accessibility", "Network", "Experimental")
+        entry.antiFeatures.forEach { a ->
+            if (a !in allowedAnti) {
+                return "antiFeatures 含未登记值（$a）—— 仅允许 Root/Accessibility/Network/Experimental"
+            }
+        }
+        entry.signatureSha256?.let { sig ->
+            if (!SHA256_PATTERN.matches(sig)) {
+                return "signatureSha256 应为 64 位 hex（fail-closed 拒收）：${entry.id}"
+            }
+        }
+        entry.changelogUrl?.let { url ->
+            if (!url.startsWith("https://")) {
+                return "changelogUrl 必须为 https（拉取时另经 FetchHostPolicy 域白名单）"
+            }
+        }
         return null
     }
 

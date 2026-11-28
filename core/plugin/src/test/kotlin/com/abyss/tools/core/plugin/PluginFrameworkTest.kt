@@ -71,6 +71,16 @@ class PluginFrameworkTest {
             linux.assetChannel,
         )
 
+        // T6（N-EXP-001）：透明度可选字段（changelogUrl / antiFeatures / signatureSha256）
+        val t6Builder = index.plugins.first { it.id == "abyss-plugin-app-builder" }
+        assertEquals(
+            "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-app-builder/main/CHANGELOG.md",
+            t6Builder.changelogUrl,
+        )
+        assertEquals(listOf("Experimental"), t6Builder.antiFeatures)
+        assertEquals("a".repeat(64), t6Builder.signatureSha256)
+        assertTrue(index.plugins.none { it.id == "abyss-plugin-linux" && it.antiFeatures.isNotEmpty() })
+
         // depends：瘦客户端依赖声明（应用构建器）
         val builder = index.plugins.first { it.id == "abyss-plugin-app-builder" }
         assertEquals(1, builder.depends.size)
@@ -484,9 +494,15 @@ class ChannelPolicyTest {
         patchChannel: String? = "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-terminal/main/patches/index.json",
         apkUrl: String? = null,
         apkSha256: String? = null,
+        antiFeatures: List<String> = emptyList(),
+        signatureSha256: String? = null,
+        changelogUrl: String? = null,
     ) = PluginIndexEntry(
         id = id, name = "终端引擎", repo = repo, category = "terminal",
         version = "0.1.0", summary = "",
+        antiFeatures = antiFeatures,
+        signatureSha256 = signatureSha256,
+        changelogUrl = changelogUrl,
         apk = if (apkUrl != null) {
             PluginApkInfo(url = apkUrl, sizeBytes = 1, sha256 = apkSha256)
         } else {
@@ -494,6 +510,39 @@ class ChannelPolicyTest {
         },
         patchChannel = patchChannel,
     )
+
+    @Test
+    fun `T6 透明度字段合法放行`() {
+        assertEquals(
+            null,
+            ChannelPolicy.validateEntry(
+                entry(
+                    antiFeatures = listOf("Experimental"),
+                    signatureSha256 = "b".repeat(64),
+                    changelogUrl = "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-terminal/main/CHANGELOG.md",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `antiFeatures 含未登记值拒收`() {
+        assertTrue(
+            ChannelPolicy.validateEntry(entry(antiFeatures = listOf("Root", "Evil"))) != null
+        )
+    }
+
+    @Test
+    fun `signatureSha256 非 64hex 拒收`() {
+        assertTrue(ChannelPolicy.validateEntry(entry(signatureSha256 = "xyz")) != null)
+    }
+
+    @Test
+    fun `changelogUrl 非 https 拒收`() {
+        assertTrue(
+            ChannelPolicy.validateEntry(entry(changelogUrl = "http://raw.githubusercontent.com/x")) != null
+        )
+    }
 
     @Test
     fun `合规条目放行（含 APK 资产）`() {
