@@ -79,6 +79,16 @@ jobs:
       - name: Unit tests
         run: ./gradlew test --stacktrace
 
+      # ── 失败可读（与插件仓 plugin-ci 同款步骤）：单测失败时把 HTML 报告
+      #    作为 artifact 留存，日志里只剩「N tests failed」时也能逐用例看断言。
+      - name: Upload test report (失败可读)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: abyss-tools-test-report
+          path: '**/build/reports/tests/'
+          if-no-files-found: ignore
+
       - name: Verify release APK signature (when signed)
         if: env.ABYSS_SIGNING_AVAILABLE == '1'
         run: |
@@ -112,6 +122,28 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
+  # ── PR 标题门禁（AGENTS.md 提交纪律：Conventional Commits + 中文描述）──
+  # 只约束 PR 事件：squash merge 时标题即提交标题，是仓库历史的门面；
+  # 直接 push main 不经此门（历史自洽由 review 承担）。
+  pr-lint:
+    name: PR Title (Conventional Commits)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Check PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if echo "$TITLE" | grep -qE '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9:._/-]+\))?!?: .+'; then
+            echo "✓ PR 标题合规：$TITLE"
+          else
+            echo "::error::PR 标题不符合 Conventional Commits（AGENTS.md 提交纪律）"
+            echo "  要求：type(scope): 中文描述，type ∈ feat/fix/docs/style/refactor/perf/test/build/ci/chore/revert"
+            echo "  实际：$TITLE"
+            exit 1
+          fi
+
   # ── 更新通道清单校验（防手写 JSON 漂移）────────────────────────────────
   # 夹具 schema / 插件索引完整性 / changelog 序 / 版本同步（build.gradle
   # ↔ AppInfo）/ tools 脚本语法。发布仓与插件中心仓另有同款校验，三处同构。
@@ -141,4 +173,3 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/audit_archived_repos.py
-
