@@ -25,7 +25,7 @@
 3. **能力明细行**：Shizuku / 无障碍 / 设备管理 / 安装未知 / 悬浮窗 五枚可交互状态片，每枚 = 8dp 状态圆点 + 短标签，按能力态着色，点击直达对应授权页。
 4. **本机可达提示**：`environmentNotes` 非空时在状态区下方以次要文案显示（Android 15+ 受限设置 / Android 16 高级保护）。
 
-**范围内**：`core:designsystem` 新增 `InteractiveStatusChip` / `TierBadge` / `HelpIconButton` / `TierExplanationDialog`；`DashboardScreen` 状态区重做；`AbyssRoot` 接线四个授权跳转。
+**范围内**：`core:designsystem` 新增 `InteractiveStatusChip` / `TierBadge` / `HelpIconButton` / `TierExplanationDialog`；`DashboardScreen` 状态区重做；`AbyssRoot` 接线四个授权跳转。**v0.10.7 修订**：新增 `LabeledStatusChip`（可见文字状态徽章），回补仪表盘关键状态点（版本 / 更新卡四态 / 插件计数 / 旧回退分支）的可见文字；`serverIdentity` / `installedVariants` 补上屏（状态区右缘 + 说明对话框）。
 **范围外**：`StatusChip` 本体（40+ 调用点，UI-001 圆点纪律不改）；门禁卡片见 `FEAT-039`；引导页档位中心见 `ARC-009` 修订。
 
 ---
@@ -50,6 +50,8 @@
 | FR-006 | `snapshot.environmentNotes` 非空时在能力行下方逐条以 `bodySmall` 次要色显示。 |
 | FR-007 | `AbyssRoot` 实现 `onOpenCapability`：SHIZUKU_SHELL → 运行未授权时 `onRequestShizukuPermission()`，否则 `onOpenShizuku()`；ACCESSIBILITY → `ACTION_ACCESSIBILITY_SETTINGS`；DEVICE_ADMIN_ACTIVE → `ACTION_ADD_DEVICE_ADMIN`；DHIZUKU_ACTIVE → `Dhizuku.requestPermission`；INSTALL_UNKNOWN → `ACTION_MANAGE_UNKNOWN_APP_SOURCES`；OVERLAY → `ACTION_MANAGE_OVERLAY_PERMISSION`。跳转失败 `runCatching` 吞掉不崩。 |
 | FR-008 | 旧参数 `shizukuUi` / `installPermGranted` 保留默认值；`snapshot != null` 时不再渲染旧状态行。 |
+| FR-009 | 仪表盘关键状态点（版本徽章 / 更新卡四态 / 插件计数 / `snapshot == null` 旧回退分支）用 `LabeledStatusChip` 渲染可见文字（8dp 圆点 + 短文字，色从 `ChipTone` 派生）；`StatusChip` 本体与其余调用点零改动（v0.10.7）。 |
+| FR-010 | `ShizukuFacet.serverIdentity`（root / shell）在状态区右缘以次要文字显示；说明对话框补「服务端身份 + 已装变体」信息行（已装 ≠ 活跃，措辞不臆断）（v0.10.7）。 |
 
 ---
 
@@ -92,6 +94,7 @@ fun DashboardScreen(..., snapshot: PrivilegeSnapshot? = null,
 | AC-004 | 对话框五档表逐行状态与 `TierCalculator.requirements` 一致；ULTRA 行显示「待补：Dhizuku、设备管理员」而非空白。 |
 | AC-005 | `snapshot == null` 的旧调用（预览 / 单测）编译通过且渲染旧状态行。 |
 | AC-006 | CI 全绿；`ui_text_budget` 通过（对话框文案以 `keep-text: 授权引导` 标注）。 |
+| AC-007 | 版本徽章 / 更新卡四态 / 插件计数 / 旧回退分支的状态文字肉眼可见（v0.10.7）；Shizuku 授权后状态区右缘可见「服务端 root/shell」，对话框可见已装变体清单。 |
 
 ---
 
@@ -113,3 +116,4 @@ fun DashboardScreen(..., snapshot: PrivilegeSnapshot? = null,
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-28 | 创建（v0.10.2）：TierBadge + 小问号对话框 + 五枚可交互能力片 + 四路授权直达；替代 PR #30 首版「仅徽章 + 无原因码」实现。 |
+| 0.2 | 2026-11-29 | 审查修正 0.7（v0.10.7）：LabeledStatusChip 回补关键状态点可见文字（FR-009）；serverIdentity / installedVariants 上屏（FR-010）；问号图标统一 Icons.Outlined.HelpOutline。 |
