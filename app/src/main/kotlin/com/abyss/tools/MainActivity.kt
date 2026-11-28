@@ -1,6 +1,7 @@
 package com.abyss.tools
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -9,7 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.shell.ShizukuMonitor
+import com.abyss.tools.core.shell.ShizukuPermissionGuide
+import com.abyss.tools.core.shell.ShizukuPermissionOutcome
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.feature.onboarding.OnboardingScreen
 import com.abyss.tools.privilege.CapabilityGuideIntents
@@ -32,10 +36,38 @@ class MainActivity : ComponentActivity() {
                 // 引导页档位中心 / 伪装模式卡共用的单一事实源。
                 val privilegeSnapshot by rememberPrivilegeSnapshot(registry.privilegeRepository)
 
-                val requestShizukuPermission: () -> Unit = { ShizukuMonitor.requestPermission() }
                 val openShizuku: () -> Unit = {
                     runCatching {
                         startActivity(ShizukuMonitor.shizukuEntryIntent(this))
+                    }
+                }
+                // NB-SH-001：授权结果必须可见 + 可自愈。旧实现仅一行
+                // `{ ShizukuMonitor.requestPermission() }`，任何失败都被吞成一次
+                // 无响应的点击 —— 仪表盘能力片 / 门禁页 / 引导页全部共用这里。
+                val requestShizukuPermission: () -> Unit = {
+                    val outcome = ShizukuMonitor.requestPermission()
+                    val reason = ShizukuMonitor.lastFailure
+                    Toast.makeText(
+                        this,
+                        ShizukuPermissionGuide.message(outcome) +
+                            (reason?.let { "\n$it" } ?: ""),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    if (!ShizukuPermissionGuide.isDelivered(outcome)) {
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.SHIZUKU,
+                            "shizuku-permission",
+                            "${outcome.name} ${reason ?: ""}",
+                        )
+                    }
+                    // 不会再弹窗的场景直接把用户送到能修的地方，而不是干等。
+                    if (ShizukuPermissionGuide.openManager(outcome) ||
+                        ShizukuPermissionGuide.openDownloadPage(outcome)
+                    ) {
+                        openShizuku()
+                    }
+                    if (outcome == ShizukuPermissionOutcome.ALREADY_GRANTED) {
+                        ShizukuMonitor.refresh()
                     }
                 }
                 // 「去授权」统一落点：能力 → 系统设置页 / 授权请求（FEAT-038 FR-007）
