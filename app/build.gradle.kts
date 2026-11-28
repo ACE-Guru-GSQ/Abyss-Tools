@@ -151,6 +151,7 @@ dependencies {
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))
     implementation(project(":feature:privacyguard")) // N-PRV-001：隐私守卫
+    implementation(project(":feature:battery")) // N-BAT-001：电池与性能
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
