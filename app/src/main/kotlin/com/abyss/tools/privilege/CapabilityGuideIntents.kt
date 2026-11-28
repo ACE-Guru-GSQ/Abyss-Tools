@@ -27,7 +27,15 @@ object CapabilityGuideIntents {
     ): Boolean = when (capability) {
         Capability.SHIZUKU_SHELL, Capability.SHIZUKU_ROOT -> {
             val running = shizukuStatus as? ShizukuStatus.Running
-            if (running != null && !running.authorized) onRequestShizukuPermission() else onOpenShizuku()
+            if (running != null && !running.authorized) {
+                // NB-SH-001：请求本身可能因为 binder 未送达 / 旧服务端 /
+                // 「不再询问」而发不出去；可见提示与自动跳转兜底由
+                // MainActivity.requestShizukuPermission 按 outcome 统一处理。
+                onRequestShizukuPermission()
+            } else {
+                onOpenShizuku()
+            }
+            // true = 动作已派发（不是「授权已成功」），调用方据此不再二次跳转。
             true
         }
         Capability.ACCESSIBILITY -> startActivity(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

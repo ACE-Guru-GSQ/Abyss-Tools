@@ -83,9 +83,40 @@ object ShizukuMonitor {
     var suiAvailable: Boolean = false
         private set
 
+    /** 最近一次授权回调的结果（null = 本进程尚未收到任何授权结果）。 */
+    @Volatile
+    var lastGrantResult: Int? = null
+        private set
+
+    /** 最近一次授权回调的 requestCode（用于辨认是不是本 App 发起的那次）。 */
+    @Volatile
+    var lastRequestCode: Int? = null
+        private set
+
+    /** 最近一次失败 / 拒绝原因（成功时清空），供 UI 与诊断日志消费。 */
+    @Volatile
+    var lastFailure: String? = null
+        private set
+
     private val binderReceived = Shizuku.OnBinderReceivedListener { refresh() }
     private val binderDead = Shizuku.OnBinderDeadListener { refresh() }
-    private val permissionResult = Shizuku.OnRequestPermissionResultListener { _, _ -> refresh() }
+
+    /**
+     * NB-SH-001：授权结果必须留痕。旧实现把 requestCode / grantResult 全丢掉，
+     * 用户点「拒绝」或请求被服务端静默吞掉时，UI 只会停在「未授权」，
+     * 诊断中心也查不到任何线索。
+     */
+    private val permissionResult =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            lastRequestCode = requestCode
+            lastGrantResult = grantResult
+            lastFailure = if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                null
+            } else {
+                "服务端返回拒绝（requestCode=$requestCode, grantResult=$grantResult）"
+            }
+            refresh()
+        }
 
     /**
      * 当前快照（binder 不在时安全降级 NotRunning，绝不抛）。
@@ -116,8 +147,8 @@ object ShizukuMonitor {
     fun addListener(listener: (ShizukuStatus) -> Unit) {
         synchronized(lock) {
             listeners.add(listener)
-            ensureHooks()
         }
+        ensureHooks()
         listener(current())
     }
 
@@ -145,9 +176,50 @@ object ShizukuMonitor {
     @Volatile
     private var appContextRef: Context? = null
 
-    /** 拉起 Shizuku 的授权弹窗（Shizuku API 形态：requestPermission(requestCode)）。 */
-    fun requestPermission() {
-        runCatching { Shizuku.requestPermission(REQUEST_CODE) }
+    /**
+     * 拉起 Shizuku 授权弹窗，并返回结构化结果（NB-SH-001）。
+     *
+     * 官方 `api:13.1.5` README 的 checkPermission 示例要求请求前先分流：
+     * pre-v11 不支持、已授权直接返回、`shouldShowRequestPermissionRationale()`
+     * 为 true（用户勾过「不再询问」）时再调 requestPermission 不会弹窗。
+     * 旧实现三条全跳过且用 runCatching 吞掉 `requireService()` 抛出的
+     * `IllegalStateException("binder haven't been received")` —— 点击后
+     * 零反馈，就是用户口中「授予 Shizuku 权限用不了」。
+     */
+    fun requestPermission(): ShizukuPermissionOutcome {
+        // 监听器必须先于请求注册：官方回调走 MAIN_HANDLER，晚注册会丢结果。
+        ensureHooks()
+        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
+            lastFailure = "pingBinder=false（binder 尚未送达 / Shizuku 未运行）"
+            return ShizukuPermissionOutcome.BINDER_UNAVAILABLE
+        }
+        // 探测失败按 pre-v11 处理（fail-closed）：旧服务端没有
+        // requestPermission 事务，硬调只会 RemoteException 被静默吞掉。
+        if (runCatching { Shizuku.isPreV11() }.getOrDefault(true)) {
+            lastFailure = "服务端 preV11（attachApplication 版本协商失败）"
+            return ShizukuPermissionOutcome.LEGACY_SERVER
+        }
+        if (runCatching { Shizuku.checkSelfPermission() }
+                .getOrDefault(PackageManager.PERMISSION_DENIED) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            lastFailure = null
+            refresh()
+            return ShizukuPermissionOutcome.ALREADY_GRANTED
+        }
+        // 官方语义：true = 此前「拒绝且不再询问」，弹窗不会再出现。
+        if (runCatching { Shizuku.shouldShowRequestPermissionRationale() }.getOrDefault(false)) {
+            lastFailure = "shouldShowRequestPermissionRationale=true（此前被永久拒绝）"
+            return ShizukuPermissionOutcome.DENIED_PERMANENTLY
+        }
+        lastFailure = null
+        return runCatching {
+            Shizuku.requestPermission(REQUEST_CODE)
+            ShizukuPermissionOutcome.SUBMITTED
+        }.getOrElse { e ->
+            lastFailure = "${e.javaClass.simpleName}: ${e.message ?: "无异常消息"}"
+            ShizukuPermissionOutcome.FAILED
+        }
     }
 
     /**
@@ -186,14 +258,24 @@ object ShizukuMonitor {
         snapshotListeners.forEach { it(snapshot) }
     }
 
-    /** 首个监听者到来时挂系统钩子（一次性）。 */
+    /**
+     * 挂系统钩子（一次性）：由 addListener 与 requestPermission 共同触发。
+     * 旧实现只有 UI 监听者到来时才注册，从后台 / 快捷入口直接发起请求会丢回调。
+     */
     private fun ensureHooks() {
-        if (hooksRegistered) return
-        runCatching {
-            Shizuku.addBinderReceivedListenerSticky(binderReceived)
-            Shizuku.addBinderDeadListener(binderDead)
-            Shizuku.addRequestPermissionResultListener(permissionResult)
-            hooksRegistered = true
+        synchronized(lock) {
+            if (hooksRegistered) return@synchronized
+            runCatching {
+                // 先摘后挂：requestPermission 也会调用本方法，重复注册会让
+                // 授权结果回调扇出多次（refresh 幂等但诊断日志会重复）。
+                Shizuku.removeBinderReceivedListener(binderReceived)
+                Shizuku.removeBinderDeadListener(binderDead)
+                Shizuku.removeRequestPermissionResultListener(permissionResult)
+                Shizuku.addBinderReceivedListenerSticky(binderReceived)
+                Shizuku.addBinderDeadListener(binderDead)
+                Shizuku.addRequestPermissionResultListener(permissionResult)
+                hooksRegistered = true
+            }
         }
     }
 
