@@ -18,7 +18,7 @@ package com.abyss.tools.core.common
  *                            型能力：应用构建器（旗舰）+ 病毒拦截（新）+
  *                            虚拟机（新）。曾经的六仓（终端 / Python /
  *                            沙箱 / 媒体 / 网络 / 备份）已归档
- *  - [ToolStatus.FRAMEWORK]  框架占位（路线图内排期，当前不可用）
+ *  - [ToolStatus.FRAMEWORK]  框架占位词汇位（v0.10.16 起目录内清零，见 FEAT-041）
  *
  * 分界纪律（v0.8.0 收紧）：**只有「自带完整引擎」的能力才做成插件**——
  * 构建底座（Alpine+PRoot）、病毒特征引擎（ClamAV 级）、整机虚拟机
@@ -259,14 +259,6 @@ object ToolCatalog {
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("编辑脚本", "运行脚本"), guide = ToolGuide.SHIZUKU),
         ),
         ToolDef(
-            id = "code-editor",
-            title = "代码编辑器",
-            category = ToolCategory.TERMINAL,
-            status = ToolStatus.FRAMEWORK,
-            iconKey = "edit",
-            access = ToolAccess(),
-        ),
-        ToolDef(
             id = ID_TASK_BLUEPRINT,
             title = "任务蓝图",
             category = ToolCategory.TERMINAL,
@@ -482,14 +474,6 @@ object ToolCatalog {
         ),
 
         // ── 系统工具：临时时间修改（保留占位）──────────────────────────
-        ToolDef(
-            id = "time-shift",
-            title = "临时时间修改",
-            category = ToolCategory.SYSTEM,
-            status = ToolStatus.FRAMEWORK,
-            iconKey = "schedule",
-            access = ToolAccess(),
-        ),
     )
 
     fun toolsOf(category: ToolCategory): List<ToolDef> =
