@@ -69,6 +69,22 @@ class BlueprintStore(private val dir: File) {
         writeAtomically(userFile(manifest.id), blueprintJson.encodeToString(BlueprintManifest.serializer(), manifest))
     }
 
+    /**
+     * N-BP-001（v0.10.22）：按 id 加载单张蓝图 —— 用户文件优先，同 id 内置
+     * 兜底（与 loadAll 的覆盖序一致）；两者皆无 → null（引擎给人话失败）。
+     * runs.json 保留字绝不当作蓝图读。
+     */
+    fun loadById(id: String): BlueprintManifest? {
+        if (!ID_FILE_PATTERN.matches(id) || id == RUNS_STEM) return null
+        val file = userFile(id)
+        if (file.isFile) {
+            // parse 自身返回 Result 不抛（fail-closed 人话在 Result 里）；
+            // 坏文件 → getOrNull() = null，走内置兜底。
+            BlueprintParser.parse(file.readText()).getOrNull()?.let { return it }
+        }
+        return builtins.firstOrNull { it.id == id }
+    }
+
     /** 删除用户蓝图（内置不可删；删除后同 id 内置自然回归）。 */
     fun deleteUser(id: String): Result<Unit> = runCatching {
         require(ID_FILE_PATTERN.matches(id)) { "非法蓝图 id「$id」" }

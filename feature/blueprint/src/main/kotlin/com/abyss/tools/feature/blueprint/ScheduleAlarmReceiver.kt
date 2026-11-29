@@ -58,7 +58,12 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         // 执行：Shizuku 未运行 / 未授权 → 步骤级失败，人话原因写入执行历史
         //（fail-closed：绝不因通道不可用而静默跳过或假装成功）
         val run = try {
-            BlueprintEngine.execute(manifest, ShizukuShellGateway())
+            BlueprintEngine.execute(
+                manifest,
+                ShizukuShellGateway(),
+                // N-BP-001：调度场景的子蓝图解析器与前台执行同源（loadById）
+                resolver = { id -> store.loadById(id) },
+            )
         } catch (e: Exception) {
             channelFailureRun(manifest, e.message ?: e.javaClass.simpleName)
         }

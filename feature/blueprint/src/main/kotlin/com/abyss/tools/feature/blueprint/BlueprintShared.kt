@@ -191,6 +191,11 @@ internal fun stepTypeLabel(type: StepType): String = when (type) {
     StepType.SHELL -> "命令"
     StepType.TOAST -> "提示"
     StepType.DELAY -> "等待"
+    StepType.SET -> "赋值"
+    StepType.IF -> "条件"
+    StepType.GOTO -> "跳转"
+    StepType.REPEAT -> "循环"
+    StepType.CALL -> "调用"
 }
 
 /** 步骤类型徽章语气：命令(蓝) / 提示(绿) / 等待(灰)。 */
@@ -198,6 +203,11 @@ internal fun stepTypeTone(type: StepType): ChipTone = when (type) {
     StepType.SHELL -> ChipTone.INFO
     StepType.TOAST -> ChipTone.OK
     StepType.DELAY -> ChipTone.NEUTRAL
+    StepType.SET -> ChipTone.INFO
+    StepType.IF -> ChipTone.WARN
+    StepType.GOTO -> ChipTone.NEUTRAL
+    StepType.REPEAT -> ChipTone.WARN
+    StepType.CALL -> ChipTone.ULTRA
 }
 
 /** 蓝图是否依赖 Shizuku 通道（含任一 SHELL 步骤即依赖）。 */

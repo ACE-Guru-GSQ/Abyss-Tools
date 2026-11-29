@@ -140,6 +140,9 @@ fun BlueprintScreen(
                         Toast.makeText(context, step.message.orEmpty(), Toast.LENGTH_SHORT).show()
                     }
                 },
+                // N-BP-001：子蓝图解析器 —— CALL 步骤经本地清单解析目标蓝图
+                //（IO 落盘读取；不存在 = null，引擎给人话失败）。
+                resolver = { id -> withContext(Dispatchers.IO) { store.loadById(id) } },
             )
             runningId = null
             liveCurrent = null
