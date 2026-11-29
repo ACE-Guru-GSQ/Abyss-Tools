@@ -71,4 +71,19 @@ interface LauncherIconGateway {
      * 幂等、失败静默（不阻断启动）；阻塞调用，调用方自行切后台线程。
      */
     fun reconcile(preferred: LauncherIcon): Boolean
+
+    /**
+     * N-ICON-001 隐匿模式：全部别名 DISABLED —— 桌面图标消失（MainActivity
+     * 本体恒 enabled，深链 [恢复入口] 仍可达）。阻塞调用，失败给人话错误。
+     */
+    fun hide(): Result<Unit>
+
+    /** 隐匿真值：全部别名 DISABLED（与 [current] 的回退语义区分开）。 */
+    fun currentHidden(): Boolean
+
+    /**
+     * N-ICON-001 FR-004 一键恢复：恢复默认档别名（其余 DISABLED），失败
+     * 透传系统错误（人话不抛）。隐匿状态的反操作，也是深链恢复页的动作本体。
+     */
+    fun restore(): Result<Unit>
 }

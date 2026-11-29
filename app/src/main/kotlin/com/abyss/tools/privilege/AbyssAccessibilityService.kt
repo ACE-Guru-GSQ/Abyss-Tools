@@ -16,10 +16,15 @@ import com.abyss.tools.ServiceRegistry
  * 诚实声明：`isAccessibilityTool="false"`（见 res/xml/accessibility_service_config.xml）
  * —— 本服务不是无障碍工具，只提供两类**原语**，不读屏、不取窗口内容：
  *  1. 前台包名感知（typeWindowStateChanged → [lastForegroundPackage]）；
- *  2. 手势代点（[tap]，dispatchGesture）—— 自动化「代点」与场景化伪装的消费入口。
+ *  2. 手势代点（[tap]，dispatchGesture）。
  *
- * 具体业务流程（代点确认 / 场景化切换图标）由后续规格落地；本类只做最小
- * 能力集，且随时可被用户在系统设置中关闭 —— 关闭即 [onUnbind] 刷新快照。
+ * 原语的消费方：
+ *  - 场景化图标自动切换（N-ICON-001 medium 模式）—— 已落地（v0.10.23）：
+ *    [IconAutoSwitch.onForeground]（纯判定在 `IconDisguisePolicy`）；
+ *  - 自动化「代点」编排（FEAT-032 蓝图引擎侧）—— 仍由后续规格落地。
+ *
+ * 本类只做最小能力集，且随时可被用户在系统设置中关闭 —— 关闭即
+ * [onUnbind] 刷新快照。
  */
 class AbyssAccessibilityService : AccessibilityService() {
 
@@ -34,6 +39,9 @@ class AbyssAccessibilityService : AccessibilityService() {
         // 自身与系统 UI 的窗口切换不算「前台应用」感知信号
         if (pkg == packageName || pkg in SYSTEM_UI_PACKAGES) return
         lastForegroundPackage = pkg
+        // N-ICON-001（v0.10.23）：场景化图标自动切换 —— 纯判定在
+        // IconDisguisePolicy，这里只接线；失败吞掉绝不拖垮事件流。
+        IconAutoSwitch.onForeground(pkg)
     }
 
     override fun onInterrupt() {

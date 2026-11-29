@@ -134,6 +134,26 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- N-ICON-001（v0.10.23）隐匿模式恢复入口：深链 abyss://restore。
+             无 LAUNCHER filter（自身不进桌面）；隐匿状态下唯一外部可达入口。
+             exported + BROWSABLE —— 浏览器 / 笔记中的链接可拉起（自定义
+             scheme 在浏览器地址栏直输会被当搜索，须从可点击链接进入）。 -->
+        <activity
+            android:name=".RestoreAliasActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.Abyss">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="abyss"
+                    android:host="restore" />
+            </intent-filter>
+        </activity>
+
         <!-- 定位伪装引擎：mock_location 测试源注入（前台服务） -->
         <service
             android:name="com.abyss.tools.feature.disguise.LocationSpoofService"

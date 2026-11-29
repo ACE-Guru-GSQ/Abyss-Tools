@@ -1,15 +1,15 @@
 # N-ICON-001 · 图标伪装（ActivityAlias）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力）  
-> 状态：**规划中 · 待实现** ｜ 优先级：**P3** ｜ 里程碑：**M4** ｜ 承载形态：**新增能力** ｜ 基线：**v0.9.5 / versionCode 28** ｜ 编制日期：**2026-11-21**
+> 状态：**已实现（v0.10.23）** ｜ 优先级：**P3**（提前至 M1 落地）｜ 里程碑：**M4 → 提前实现** ｜ 承载形态：**新增能力** ｜ 基线：**v0.9.5 / versionCode 28** ｜ 编制日期：**2026-11-21**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-ICON-001` |
 | 所属域 | 新增能力 |
 | 承载形态 | 新增能力 |
-| 当前状态 | 规划中 · low 模式骨架已落地（v0.10.2） |
-| 优先级 / 里程碑 | P3 / M4 |
+| 当前状态 | 已实现（v0.10.23 · medium 自动切换 + 隐匿模式 + 深链恢复） |
+| 优先级 / 里程碑 | P3 / M4（提前落地） |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | Phase 4 · ActivityAlias |
 
@@ -75,3 +75,4 @@ Phase 4：通过 activity-alias 切换宿主自身启动图标与名称，支持
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 0.2 | 2026-11-28 | v0.10.2：FEAT-036 图标三选一被 `FEAT-040` 采纳为伪装 low 模式（零授权）骨架；场景化自动切换（medium，经 `AbyssAccessibilityService` 前台包名感知）与隐藏图标恢复入口仍待实现。 |
 
+| 1.0 | 2026-11-29 | v0.10.23：完成收口 —— **medium 场景化自动切换**（`IconDisguisePolicy` 纯 JVM 判定 + `IconAutoSwitch` 防抖引擎接线 `AbyssAccessibilityService` 前台包名事件；触发包名解析 fail-closed + round-trip 单测 10 例）+ **隐匿模式**（`LauncherIconGateway.hide()/currentHidden()/restore()`，全部别名 DISABLED）+ **深链恢复入口**（`RestoreAliasActivity`，`abyss://restore` BROWSABLE，恢复默认档 + Toast 回执 + 诊断留痕）。FR-002 裁决：五档常规切换维持 FEAT-036 的立即应用 + Snackbar 预期管理（低风险动作不设对话框，SEC-010 分级纪律）；隐匿（不可逆面）双确认 + 恢复链接先行告知。 |

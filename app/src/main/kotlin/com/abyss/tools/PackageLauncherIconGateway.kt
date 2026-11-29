@@ -59,4 +59,30 @@ class PackageLauncherIconGateway(context: Context) : LauncherIconGateway {
         // 恰一枚 = 现状自洽，绝不多动（用户可能正因为多枚才触发本次自愈）
         if (enabledCount == 1) false else apply(preferred).isSuccess
     }.getOrDefault(false)
+
+    override fun hide(): Result<Unit> = runCatching {
+        // N-ICON-001 隐匿：全部别名 DISABLED —— 桌面图标消失；MainActivity
+        // 本体与 RestoreAliasActivity（深链恢复入口）恒 enabled 不动。
+        LauncherIcon.entries.forEach { icon ->
+            packageManager.setComponentEnabledSetting(
+                componentOf(icon),
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                PackageManager.DONT_KILL_APP,
+            )
+        }
+    }.recoverCatching { e ->
+        throw IllegalStateException("隐匿失败：${e.message ?: "系统拒绝组件状态变更"}")
+    }
+
+    override fun currentHidden(): Boolean = runCatching {
+        // 隐匿真值：零枚别名 enabled（恰一枚 = 正常态；多枚 = 自愈域）。
+        LauncherIcon.entries.none { icon ->
+            packageManager.getComponentEnabledSetting(componentOf(icon)) ==
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+    }.getOrDefault(false)
+
+    override fun restore(): Result<Unit> =
+        // 隐匿反操作：恢复默认档（girl）；错误经 apply 的人话通道透传（FR-004）。
+        apply(LauncherIcon.DEFAULT)
 }

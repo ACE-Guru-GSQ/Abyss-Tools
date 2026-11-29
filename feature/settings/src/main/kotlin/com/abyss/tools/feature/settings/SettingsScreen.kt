@@ -32,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -62,6 +63,7 @@ import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
+import com.abyss.tools.core.common.IconDisguisePolicy
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.designsystem.component.AbyssIcons
@@ -266,6 +268,51 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_LAUNCHER_ICON, value.storageValue).apply()
         }
 
+    // ── N-ICON-001（v0.10.23）：场景化图标自动切换策略（medium 模式）──
+
+    private var _iconAutoSwitchEnabled by mutableStateOf(
+        prefs.getBoolean(KEY_ICON_AUTO_SWITCH_ENABLED, false),
+    )
+
+    /** 自动切换总开关（关闭时策略空转，引擎不动作）。 */
+    var iconAutoSwitchEnabled: Boolean
+        get() = _iconAutoSwitchEnabled
+        set(value) {
+            _iconAutoSwitchEnabled = value
+            prefs.edit().putBoolean(KEY_ICON_AUTO_SWITCH_ENABLED, value).apply()
+        }
+
+    private var _iconAutoSwitchPackages by mutableStateOf(
+        IconDisguisePolicy.parsePackages(prefs.getString(KEY_ICON_AUTO_SWITCH_PACKAGES, null)),
+    )
+
+    /** 触发包名集合（只存排序后的逗号串，解析 fail-closed）。 */
+    var iconAutoSwitchPackages: Set<String>
+        get() = _iconAutoSwitchPackages
+        set(value) {
+            _iconAutoSwitchPackages = value
+            prefs.edit().putString(KEY_ICON_AUTO_SWITCH_PACKAGES, value.sorted().joinToString(",")).apply()
+        }
+
+    private var _iconAutoSwitchTarget by mutableStateOf(
+        com.abyss.tools.core.common.LauncherIcon.from(prefs.getString(KEY_ICON_AUTO_SWITCH_TARGET, null)),
+    )
+
+    /** 触发时切换到的目标图标档。 */
+    var iconAutoSwitchTarget: com.abyss.tools.core.common.LauncherIcon
+        get() = _iconAutoSwitchTarget
+        set(value) {
+            _iconAutoSwitchTarget = value
+            prefs.edit().putString(KEY_ICON_AUTO_SWITCH_TARGET, value.storageValue).apply()
+        }
+
+    /** 快照装配（IconAutoSwitch 消费；解析侧一律 fail-closed）。 */
+    fun iconAutoSwitchPolicy(): IconDisguisePolicy = IconDisguisePolicy(
+        enabled = iconAutoSwitchEnabled,
+        triggerPackages = iconAutoSwitchPackages,
+        targetIcon = iconAutoSwitchTarget,
+    )
+
     private companion object {
         const val KEY_GLASS_INTENSITY = "glass_intensity"
         const val KEY_GLASS_CHROMATIC = "glass_chromatic"
@@ -280,6 +327,9 @@ class SettingsRepository(context: Context) {
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
+        const val KEY_ICON_AUTO_SWITCH_ENABLED = "icon_auto_switch_enabled"
+        const val KEY_ICON_AUTO_SWITCH_PACKAGES = "icon_auto_switch_packages"
+        const val KEY_ICON_AUTO_SWITCH_TARGET = "icon_auto_switch_target"
     }
 }
 
@@ -809,6 +859,10 @@ private fun AboutSectionPage(versionName: String) {
  * 应用图标三选一（FEAT-036）：三张前景预览卡，选中 = 主色描边 +
  * StatusChip 回显；切换走 LauncherIconGateway（PackageManager 别名互斥
  * 启停，阻塞调用切 IO 线程），成功才写偏好，失败人话回执不崩。
+ *
+ * N-ICON-001（v0.10.23）扩两区：
+ *  - 场景化自动切换（medium 模式）：触发包名 + 目标档，无障碍前台感知驱动；
+ *  - 隐匿模式：全部别名 DISABLED，双确认（FR-002）+ 深链恢复入口说明。
  */
 @Composable
 private fun LauncherIconCard(
@@ -821,6 +875,14 @@ private fun LauncherIconCard(
     // 用本地快照驱动选中描边重绘）。
     var currentIcon by remember { mutableStateOf(launcherIcons.current()) }
     val busy = remember { mutableStateOf(false) }
+
+    // N-ICON-001 状态：自动切换输入 / 目标档 / 隐匿双确认对话框
+    var autoPackagesDraft by remember(settings.iconAutoSwitchPackages) {
+        mutableStateOf(settings.iconAutoSwitchPackages.sorted().joinToString(", "))
+    }
+    var autoTarget by remember { mutableStateOf(settings.iconAutoSwitchTarget) }
+    var hideConfirm by remember { mutableStateOf(false) }
+    var hiddenNow by remember { mutableStateOf(launcherIcons.currentHidden()) }
 
     AbyssGlassSurface(
         backdrop = null,
@@ -931,8 +993,163 @@ private fun LauncherIconCard(
                         repeat(3 - rowIcons.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
+
+                // ── N-ICON-001（v0.10.23）：场景化自动切换（medium 模式）──
+                Spacer(Modifier.size(14.dp))
+                HorizontalDivider()
+                Spacer(Modifier.size(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "场景化自动切换",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.iconAutoSwitchEnabled,
+                        onCheckedChange = { settings.iconAutoSwitchEnabled = it },
+                    )
+                }
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = "需开启本应用无障碍，前台进入触发包自动换图标，离开后恢复偏好档",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(10.dp))
+                OutlinedTextField(
+                    value = autoPackagesDraft,
+                    onValueChange = { autoPackagesDraft = it },
+                    label = { Text("触发包名（逗号分隔）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.size(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "触发图标",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // 五档分两行（3+2），与图标网格同构 —— 窄屏不溢出
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LauncherIcon.entries.chunked(3).forEach { rowIcons ->
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            rowIcons.forEachIndexed { indexInRow, icon ->
+                                SegmentedButton(
+                                    selected = autoTarget == icon,
+                                    onClick = {
+                                        autoTarget = icon
+                                        settings.iconAutoSwitchTarget = icon
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = indexInRow,
+                                        count = rowIcons.size,
+                                    ),
+                                ) { Text(icon.label) }
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton(
+                        enabled = settings.iconAutoSwitchEnabled,
+                        onClick = {
+                            val parsed = IconDisguisePolicy.parsePackages(autoPackagesDraft)
+                            settings.iconAutoSwitchPackages = parsed
+                            autoPackagesDraft = parsed.sorted().joinToString(", ")
+                            if (parsed.isEmpty()) {
+                                onFeedback("未解析到合法包名（仅字母数字点下划线，逗号分隔）")
+                            } else {
+                                onFeedback("已保存 ${parsed.size} 个触发包")
+                            }
+                        },
+                    ) { Text("保存触发包") }
+                }
+
+                // ── N-ICON-001：隐匿模式（hide）+ 深链恢复入口 ──────────
+                Spacer(Modifier.size(14.dp))
+                HorizontalDivider()
+                Spacer(Modifier.size(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "隐匿模式",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = hiddenNow,
+                        enabled = !busy.value,
+                        onCheckedChange = { want ->
+                            if (want) hideConfirm = true
+                            else scope.launch {
+                                busy.value = true
+                                val result = withContext(Dispatchers.IO) { launcherIcons.restore() }
+                                busy.value = false
+                                result.onSuccess {
+                                    hiddenNow = false
+                                    currentIcon = LauncherIcon.DEFAULT
+                                    settings.launcherIcon = LauncherIcon.DEFAULT
+                                    onFeedback("已恢复默认图标")
+                                }.onFailure { onFeedback(it.message ?: "恢复失败") }
+                            }
+                        },
+                    )
+                }
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = "桌面图标全部隐藏，深链 abyss://restore 一键恢复（先记下该链接）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
+    }
+
+    // 隐匿双确认（FR-002：影响 + 恢复路径先行告知；不可达恢复 = 拒绝隐匿）
+    if (hideConfirm) {
+        AlertDialog(
+            onDismissRequest = { hideConfirm = false },
+            title = { Text("隐匿桌面图标？") },
+            text = {
+                Column {
+                    Text("隐藏后桌面与本页都将成为无图标状态，只能经深链恢复：")
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "abyss://restore",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "请先把该链接保存到笔记或浏览器书签（浏览器地址栏直输会被当搜索，须从可点击链接进入）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    hideConfirm = false
+                    if (busy.value) return@TextButton
+                    busy.value = true
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { launcherIcons.hide() }
+                        busy.value = false
+                        result.onSuccess {
+                            hiddenNow = true
+                            onFeedback("已隐匿，深链 abyss://restore 可恢复")
+                        }.onFailure { onFeedback(it.message ?: "隐匿失败") }
+                    }
+                }) { Text("确认隐匿") }
+            },
+            dismissButton = {
+                TextButton(onClick = { hideConfirm = false }) { Text("取消") }
+            },
+        )
     }
 }
 
