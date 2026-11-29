@@ -532,7 +532,7 @@ private fun UpdateSectionPage(
                     val dl = download ?: run {
                         // 通道只有补丁资产而无整包时的诚实兜底文案
                         selfPhase = SelfUpdatePhase.FAILED
-                        selfFailure = "通道未发布整包资产，且增量合成不可用 —— 请稍后重试"
+                        selfFailure = "通道未发布整包资产，且增量合成不可用 —— 请稍后重试" // keep-text: 错误：fail-closed 兼底反馈（无整包资产时的人话提示）
                         return
                     }
                     updateManager.downloadVerifiedApk(dl) { read, total ->
@@ -550,14 +550,16 @@ private fun UpdateSectionPage(
                     // 失败自动回退整包下载(合成绝不产生半截可安装文件)
                     val baseApk = context.packageManager
                         .getPackageInfo(context.packageName, 0)
-                        .applicationInfo.sourceDir?.let(::File)
+                        .applicationInfo?.sourceDir?.let(::File)
                     if (baseApk == null) {
                         downloadWholePackage()
                     } else {
                         updateManager.downloadAndSynthesize(
                             patch = patch,
-                            targetSha256 = download.sha256 ?: "",
-                            targetSizeBytes = download.sizeBytes,
+                            // 摘要优先取补丁自带 targetSha256（与通道双重校验语义一致），
+                            // 兜底 download.sha256；都缺 → 空串，Applier 拒绝合成回退整包
+                            targetSha256 = patch.targetSha256 ?: download?.sha256 ?: "",
+                            targetSizeBytes = download?.sizeBytes ?: 0L,
                             baseApk = baseApk,
                         ) { read, total ->
                             selfProgress = if (total > 0) read.toFloat() / total else -1f
