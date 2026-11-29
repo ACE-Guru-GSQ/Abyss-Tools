@@ -76,6 +76,26 @@ class DisguiseSettings(context: Context) {
             prefs.edit().putBoolean(KEY_BATTERY_GUARD, value).apply()
         }
 
+    private var _batteryAc by mutableStateOf(prefs.getBoolean(KEY_BATTERY_AC, false))
+
+    /** 伪装 AC 充电源在供（v0.11.0 充电源控制；与 batteryUnplug 互斥，拔电时忽略）。 */
+    var batteryAc: Boolean
+        get() = _batteryAc
+        set(value) {
+            _batteryAc = value
+            prefs.edit().putBoolean(KEY_BATTERY_AC, value).apply()
+        }
+
+    private var _batteryUsb by mutableStateOf(prefs.getBoolean(KEY_BATTERY_USB, false))
+
+    /** 伪装 USB 充电源在供（同 [batteryAc] 语义）。 */
+    var batteryUsb: Boolean
+        get() = _batteryUsb
+        set(value) {
+            _batteryUsb = value
+            prefs.edit().putBoolean(KEY_BATTERY_USB, value).apply()
+        }
+
     // ── 机型伪装 ──────────────────────────────────────────────────────
 
     private var _modelProfileId by mutableStateOf(prefs.getString(KEY_MODEL_PROFILE, null))
@@ -245,6 +265,8 @@ class DisguiseSettings(context: Context) {
         const val KEY_BATTERY_STATUS = "battery_status"
         const val KEY_BATTERY_UNPLUG = "battery_unplug"
         const val KEY_BATTERY_GUARD = "battery_guard"
+        const val KEY_BATTERY_AC = "battery_ac"
+        const val KEY_BATTERY_USB = "battery_usb"
         const val KEY_MODEL_PROFILE = "model_profile"
         const val KEY_MODEL_LEVEL = "model_spoof_level"
         const val KEY_DISGUISE_MODE = "disguise_mode"

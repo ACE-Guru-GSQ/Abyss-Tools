@@ -53,6 +53,10 @@ data class BatterySnapshot(
     val level: Int?,
     val status: BatteryStatus?,
     val powered: Boolean?,
+    /** AC 充电源在供（v0.11.0 新增解析；老内核无该行 → null）。 */
+    val acPowered: Boolean? = null,
+    /** USB 充电源在供（v0.11.0 新增解析；老内核无该行 → null）。 */
+    val usbPowered: Boolean? = null,
 )
 
 object BatteryCommands {
@@ -62,6 +66,15 @@ object BatteryCommands {
 
     fun setStatus(status: BatteryStatus): String =
         "dumpsys battery set status ${status.code}"
+
+    /**
+     * 伪装 AC 充电源在供（v0.11.0 充电源控制）：与 [unplug] 互斥语义 ——
+     * 点亮电源配合 status=2 组成「正在充电」；拔电源则整体压掉。
+     */
+    fun setAc(on: Boolean): String = "dumpsys battery set ac ${if (on) 1 else 0}"
+
+    /** 伪装 USB 充电源在供（同 [setAc] 语义）。 */
+    fun setUsb(on: Boolean): String = "dumpsys battery set usb ${if (on) 1 else 0}"
 
     /** 强制「拔掉电源」：伪装放电态最稳的组合拳（否则充电图标压过等级显示）。 */
     fun unplug(): String = "dumpsys battery unplug"
@@ -86,6 +99,8 @@ object BatteryCommands {
         var level: Int? = null
         var status: BatteryStatus? = null
         var powered: Boolean? = null
+        var ac: Boolean? = null
+        var usb: Boolean? = null
         dump.lineSequence().forEach { raw ->
             val line = raw.trim()
             when {
@@ -97,6 +112,12 @@ object BatteryCommands {
                         line.removePrefix("status:").trim().toIntOrNull() ?: -1,
                     )
 
+                line.startsWith("AC powered:") ->
+                    ac = line.removePrefix("AC powered:").trim().toBooleanStrictOrNull()
+
+                line.startsWith("USB powered:") ->
+                    usb = line.removePrefix("USB powered:").trim().toBooleanStrictOrNull()
+
                 line.startsWith("powered:") ->
                     powered = line.removePrefix("powered:").trim().toBooleanStrictOrNull()
 
@@ -104,7 +125,16 @@ object BatteryCommands {
                 line.endsWith("powered: true") -> if (powered == null) powered = true
             }
         }
-        return BatterySnapshot(level = level, status = status, powered = powered)
+        // 老内核兜底：有任一电源行且未读到统一 powered 时，按电源行推 powered
+        // （仅推 true：任一在供即充电；两行皆 false 不推 —— 区分「没读到」与「没在充」）
+        if (powered == null && (ac == true || usb == true)) powered = true
+        return BatterySnapshot(
+            level = level,
+            status = status,
+            powered = powered,
+            acPowered = ac,
+            usbPowered = usb,
+        )
     }
 }
 
