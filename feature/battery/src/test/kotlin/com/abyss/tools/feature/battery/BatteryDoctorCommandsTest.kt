@@ -79,18 +79,18 @@ class BatteryDoctorCommandsTest {
 
     @Test
     fun `uid 文本转换与 pm 同源编号`() {
-        // u0aN = 10000 + N；u10aN = 100000 + 10000 + N；纯数字原样；名字 uid → null
+        // u0aN = 10000 + N；u1aN = 100000 + 10000 + N（用户 1）；纯数字原样；名字 uid → null
         val est = BatteryStatsCommands.parsePowerEstimate(
             """
             Estimated power use (mAh):
                 Uid u0a153: 1.0
-                Uid u10a7: 2.0
+                Uid u1a7: 2.0
                 Uid 1000: 3.0
                 Uid android: 4.0
             """.trimIndent(),
         )!!
         assertEquals(10153, est.apps.first { it.owner == "u0a153" }.uid)
-        assertEquals(110007, est.apps.first { it.owner == "u10a7" }.uid)
+        assertEquals(110007, est.apps.first { it.owner == "u1a7" }.uid)
         assertEquals(1000, est.apps.first { it.owner == "1000" }.uid)
         assertNull(est.apps.first { it.owner == "android" }.uid)
     }
