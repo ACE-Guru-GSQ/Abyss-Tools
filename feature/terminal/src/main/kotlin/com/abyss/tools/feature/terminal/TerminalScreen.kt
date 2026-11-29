@@ -50,6 +50,7 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipBox
@@ -66,7 +67,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +107,13 @@ private const val RECENT_COUNT = 6
 
 private const val PREFS_NAME = "abyss_terminal"
 private const val KEY_FONT_SIZE = "font_size_index"
+private const val KEY_VT_RENDER = "vt_ansi_render"
+
+/** N-TERM-001：VT 渲染列宽（标准终端 80 列 —— AC-001 的参照宽度）。 */
+private const val VT_COLS = 80
+
+/** N-TERM-001：VT 渲染行数上限（屏 + 滚回合计；FR-005 淘汰标注语义）。 */
+private const val VT_MAX_ROWS = 400
 private const val DEFAULT_FONT_INDEX = 1
 
 /** exit 行前缀（非零退出码按失败渲染 —— 见 [isNonZeroExitLine]）。 */
@@ -155,6 +167,13 @@ fun TerminalScreen(
         )
     }
 
+    // N-TERM-001（v0.10.24）：ANSI 渲染开关 —— stdout 带 VT/ANSI 序列时经内核
+    // 落成结构化单元格矩阵再上屏（SGR 着色 / 光标 / 清屏 / 滚动区）；关闭则回
+    // 传统纯文本行。默认开启。
+    var vtRender by remember {
+        mutableStateOf(prefs.getBoolean(KEY_VT_RENDER, true))
+    }
+
     val runningStatus = shizukuStatus as? ShizukuStatus.Running
     val authorized = runningStatus?.authorized == true
 
@@ -165,10 +184,37 @@ fun TerminalScreen(
         consoleGeneration = buffer.generation()
     }
 
+    /**
+     * N-TERM-001：stdout 的 VT/ANSI 渲染（FR-003：渲染层只消费结构化矩阵）。
+     * 开启且输出含 ESC → 经 [VtParser]/[VtScreen] 落成行（含滚回与淘汰标注，
+     * FR-005）；否则回传统纯文本行（既有行为零变化）。
+     */
+    fun MutableList<ConsoleLine>.renderStdout(stdout: String, ansi: Boolean) {
+        if (!ansi || !stdout.contains('\u001B')) {
+            stdout.lineSequence().forEach { add(ConsoleLine(it, LineKind.OUTPUT)) }
+            return
+        }
+        val lineCount = stdout.count { it == '\n' } + 2
+        val screen = VtScreen(
+            cols = VT_COLS,
+            rows = lineCount.coerceAtMost(VT_MAX_ROWS),
+            maxScrollback = VT_MAX_ROWS,
+        )
+        // ONLCR：命令输出的裸 LF 先折成 CR+LF（pty 同款输出翻译）——
+        // VT 内核的 LF 语义保列不变，行分隔的命令输出必须补 CR 才落到列 0。
+        VtParser(screen).feed(stdout.replace("\n", "\r\n"))
+        val rendered = (screen.scrollbackRows() + screen.snapshot())
+            .map { row -> ConsoleLine(row.text(), LineKind.OUTPUT, row.spans()) }
+        addAll(rendered)
+        if (screen.evictedRows > 0) {
+            add(ConsoleLine("VT 滚回淘汰 ${screen.evictedRows} 行（缓冲上限 $VT_MAX_ROWS）", LineKind.SYSTEM))
+        }
+    }
+
     /** 结果如实分色：stdout→输出色 / stderr→错误色 / 截断→系统提示 / 末行 exit 码。 */
     fun renderResult(result: ShellResult) {
         val batch = buildList {
-            result.stdout.lineSequence().forEach { add(ConsoleLine(it, LineKind.OUTPUT)) }
+            renderStdout(result.stdout, vtRender)
             result.stderr.lineSequence().forEach { add(ConsoleLine(it, LineKind.ERROR)) }
             if (result.truncated) add(ConsoleLine(TRUNCATED_NOTE, LineKind.SYSTEM))
             if (result.timedOut) add(ConsoleLine(TIMEOUT_NOTE, LineKind.SYSTEM))
@@ -177,6 +223,7 @@ fun TerminalScreen(
         }
         appendBatch(batch)
     }
+
 
     /** 执行一条命令：先回显输入（含历史记录），再等通道结果；运行中 / 未授权不重复触发。 */
     fun execute(command: String) {
@@ -231,6 +278,14 @@ fun TerminalScreen(
                 onSelect = { index ->
                     fontSizeIndex = index
                     prefs.edit().putInt(KEY_FONT_SIZE, index).apply()
+                },
+            )
+            Spacer(Modifier.size(8.dp))
+            VtRenderRow(
+                enabled = vtRender,
+                onToggle = { enabled ->
+                    vtRender = enabled
+                    prefs.edit().putBoolean(KEY_VT_RENDER, enabled).apply()
                 },
             )
         }
@@ -480,27 +535,69 @@ private fun ConsoleArea(
     }
 }
 
-/** 单行渲染：等宽字体；INPUT 前缀 "$ "；SYSTEM 斜体；非零 exit 行按错误色。 */
+/** 单行渲染：等宽字体；INPUT 前缀 "$ "；SYSTEM 斜体；非零 exit 行按错误色。
+ * N-TERM-001：spans 非空时按 SGR 式样分段着色（256 色板 → ARGB，与内核
+ * 单一色板源一致）；空 spans 维持传统按 kind 着色（既有行为零变化）。 */
 @Composable
 private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
+    val baseStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize)
+    if (line.spans.isNotEmpty()) {
+        Text(
+            text = vtAnnotatedString(line),
+            fontStyle = baseFontStyle(line.kind),
+            style = baseStyle,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
     Text(
         text = if (line.kind == LineKind.INPUT) "$ " + line.text else line.text,
-        color = when (line.kind) {
-            LineKind.INPUT -> MaterialTheme.colorScheme.primary
-            LineKind.OUTPUT -> MaterialTheme.colorScheme.onSurface
-            LineKind.ERROR -> MaterialTheme.colorScheme.error
-            LineKind.SYSTEM ->
-                if (isNonZeroExitLine(line)) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-        },
-        fontStyle = if (line.kind == LineKind.SYSTEM) FontStyle.Italic else null,
-        style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize),
+        color = lineColor(line),
+        fontStyle = baseFontStyle(line.kind),
+        style = baseStyle,
         modifier = Modifier.fillMaxWidth(),
     )
 }
+
+/** spans → AnnotatedString（VT 色板序号 → ARGB；bold / fg / bg 逐段落实）。 */
+private fun vtAnnotatedString(line: ConsoleLine): AnnotatedString =
+    buildAnnotatedString {
+        line.spans.forEach { span ->
+            val style = span.style
+            pushStyle(
+                SpanStyle(
+                    color = style.fg?.let(::vtColor) ?: Color.Unspecified,
+                    background = style.bg?.let(::vtColor) ?: Color.Unspecified,
+                    fontWeight = if (style.bold) FontWeight.Bold else null,
+                ),
+            )
+            append(span.text)
+            pop()
+        }
+    }
+
+/** VT 色板序号 → ARGB（与内核 [VtPalette] 单一色板源对齐，含 alpha）。 */
+private fun vtColor(paletteIndex: Int): Color {
+    val rgb = VtPalette.rgb(paletteIndex)
+    return Color(rgb[0], rgb[1], rgb[2])
+}
+
+/** 传统纯文本行的按 kind 着色（spans 为空时的既有语义）。 */
+@Composable
+private fun lineColor(line: ConsoleLine): Color = when (line.kind) {
+    LineKind.INPUT -> MaterialTheme.colorScheme.primary
+    LineKind.OUTPUT -> MaterialTheme.colorScheme.onSurface
+    LineKind.ERROR -> MaterialTheme.colorScheme.error
+    LineKind.SYSTEM ->
+        if (isNonZeroExitLine(line)) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+}
+
+private fun baseFontStyle(kind: LineKind): FontStyle? =
+    if (kind == LineKind.SYSTEM) FontStyle.Italic else null
 
 /** 非零退出码 = 命令失败：exit 行从系统提示色升级为错误色（人话：红即失败）。 */
 private fun isNonZeroExitLine(line: ConsoleLine): Boolean {
@@ -624,6 +721,39 @@ private fun FontSizeRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * N-TERM-001（v0.10.24）：ANSI 渲染开关行（字号行下方同构样式）。
+ * 提示如实：着色的是「带色彩控制序列」的命令输出；非交互边界不变（FR-004）。
+ */
+@Composable
+private fun VtRenderRow(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "ANSI 渲染",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "带色彩控制序列的输出着色上屏，关则显原始序列",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = enabled,
+            onCheckedChange = onToggle,
+        )
     }
 }
 

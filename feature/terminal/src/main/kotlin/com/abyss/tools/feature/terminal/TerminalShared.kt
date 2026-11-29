@@ -14,8 +14,26 @@ import android.content.SharedPreferences
 /** 控制台行类型：输入回显 / stdout / stderr / 系统提示（exit 码、截断说明）。 */
 enum class LineKind { INPUT, OUTPUT, ERROR, SYSTEM }
 
-/** 控制台的一行。渲染层按 [kind] 派生颜色与字形（等宽 / 斜体），数据零渲染语义。 */
-data class ConsoleLine(val text: String, val kind: LineKind)
+/**
+ * 控制台的一行。渲染层按 [kind] 派生颜色与字形（等宽 / 斜体），数据零渲染语义。
+ *
+ * N-TERM-001（v0.10.24）：stdout 经 VT 内核渲染后可携带 [spans]（同式样
+ * 文本段，ANSI 着色 / 粗体的结构化结果）。空 spans = 传统纯文本行
+ * （既有调用点零改动）；非空时 [text] 恒等于各 span 文本拼接。
+ */
+data class ConsoleLine(
+    val text: String,
+    val kind: LineKind,
+    val spans: List<VtSpan> = emptyList(),
+) {
+    init {
+        if (spans.isNotEmpty()) {
+            require(spans.joinToString("") { it.text } == text) {
+                "spans 与 text 必须逐字符一致（渲染层消费不变量）"
+            }
+        }
+    }
+}
 
 /**
  * 有界控制台缓冲：最新 [maxLines] 行的稳定窗口。
