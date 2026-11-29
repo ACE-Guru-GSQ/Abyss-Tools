@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.shell.BatteryCommands
 import com.abyss.tools.core.shell.ShellExecOptions
@@ -122,12 +123,14 @@ class DisguiseBootReceiver : BroadcastReceiver() {
     }
 
     /**
-     * 电量伪装重申（短超时快速失败：开机链路不该被长命令拖住；部分失败
-     * 如实入日志，绝不假装成功）。成功后按守护偏好决定是否拉起持续保持。
+     * 电量伪装重申（快速失败 + 整批总预算：批量命令逐条超时的单纯累加
+     * （最坏 4 条 × 5s = 20s）会击穿 goAsync 的十秒窗口 —— 官方广播指南
+     * 要求接收器在 10s 内收尾。每条命令的超时取「单命令上限 × 批量
+     * 剩余预算」的较小值，预算耗尽即停止发起新命令并如实计失败；部分
+     * 失败如实入日志，绝不假装成功）。成功后按守护偏好拉起持续保持。
      */
     private suspend fun reapplyBattery(context: Context, settings: DisguiseSettings) {
         val gateway = ShizukuShellGateway.shared
-        val options = ShellExecOptions(timeoutMs = 5_000, maxStreamBytes = 64 * 1024)
         val commands = buildList {
             add(BatteryCommands.setLevel(settings.batteryLevel))
             add(BatteryCommands.setStatus(settings.batteryStatus))
@@ -138,9 +141,20 @@ class DisguiseBootReceiver : BroadcastReceiver() {
                 add(BatteryCommands.setUsb(settings.batteryUsb))
             }
         }
+        // elapsedRealtime：单调钟，不受用户改系统时间影响（开机链路基准）。
+        val deadline = SystemClock.elapsedRealtime() + DisguiseBootPolicy.BATCH_BUDGET_MS
         var ok = 0
         var fail = 0
         commands.forEach { command ->
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0) {
+                fail++ // 预算耗尽：不再发起新命令，余下如实计失败（绝不静默跳过）
+                return@forEach
+            }
+            val options = ShellExecOptions(
+                timeoutMs = minOf(DisguiseBootPolicy.PER_COMMAND_TIMEOUT_MS, remaining),
+                maxStreamBytes = 64 * 1024,
+            )
             gateway.exec(command, options).fold(
                 onSuccess = { result -> if (result.isSuccess) ok++ else fail++ },
                 onFailure = { fail++ },

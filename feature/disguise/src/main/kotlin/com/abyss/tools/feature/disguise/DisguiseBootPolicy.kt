@@ -32,6 +32,19 @@ object DisguiseBootPolicy {
     const val MAX_ATTEMPTS = 3
 
     /**
+     * 单条伪装命令的快速失败超时（开机链路不该被长命令拖住）。
+     */
+    const val PER_COMMAND_TIMEOUT_MS: Long = 5_000
+
+    /**
+     * 开机链整批总预算（自检加固）：广播接收器 goAsync 的官方红线是
+     * 「under 10 seconds」（官方广播指南）—— 逐条命令超时的单纯累加
+     * （最坏 4 条 × 5s = 20s）会击穿窗口触发 ANR / 进程回收。预算 8s，
+     * 留 2s 收尾余量；预算耗尽即停止发起新命令并如实计失败。
+     */
+    const val BATCH_BUDGET_MS: Long = 8_000
+
+    /**
      * @param attempt 本次尝试序号（1-based；BOOT_COMPLETED 后的第一次调度 = 1）。
      */
     fun decide(

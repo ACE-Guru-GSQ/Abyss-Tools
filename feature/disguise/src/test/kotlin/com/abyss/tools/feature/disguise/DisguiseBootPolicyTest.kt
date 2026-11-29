@@ -93,4 +93,21 @@ class DisguiseBootPolicyTest {
         assertTrue(DisguiseBootPolicy.retryDelayMs(2) > DisguiseBootPolicy.retryDelayMs(1))
         assertTrue(DisguiseBootPolicy.retryDelayMs(3) > DisguiseBootPolicy.retryDelayMs(2))
     }
+
+    // ── 开机链预算守门（自检加固：goAsync 十秒窗口）──────────────────────
+
+    @Test
+    fun `整批预算严格收在 goAsync 十秒窗口内且留出余量`() {
+        // 官方广播指南：goAsync 接收器须「under 10 seconds」收尾 ——
+        // 预算必须严格小于 10s，且留出收尾余量（≥ 2s）防边界击穿。
+        assertTrue(DisguiseBootPolicy.BATCH_BUDGET_MS < 10_000L)
+        assertTrue(DisguiseBootPolicy.BATCH_BUDGET_MS <= 8_000L)
+    }
+
+    @Test
+    fun `单命令快速失败超时不超过整批预算`() {
+        // 预算才是真上界：单命令超时若大于整批预算，预算逻辑形同虚设。
+        assertTrue(DisguiseBootPolicy.PER_COMMAND_TIMEOUT_MS >= 1)
+        assertTrue(DisguiseBootPolicy.PER_COMMAND_TIMEOUT_MS <= DisguiseBootPolicy.BATCH_BUDGET_MS)
+    }
 }
