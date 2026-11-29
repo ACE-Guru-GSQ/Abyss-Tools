@@ -339,9 +339,9 @@ class SysControlCommandsTest {
     fun `性能预设展开：性能档带逆动作 - 均衡档诚实弃权 - 省电档逆回默认`() {
         val performance = PerformanceCommands.presetSteps(PerformanceCommands.Preset.PERFORMANCE)
         assertEquals(2, performance.size)
-        assertTrue(performance[0].command.endsWith("window_animation_scale 0"))
+        assertTrue(performance[0].command.endsWith("animator_duration_scale 0"))
         assertEquals("动画速度恢复 1x", performance[0].undo?.title)
-        assertTrue(performance[1].command.contains("peak_refresh_rate 120.0"))
+        assertTrue(performance[1].command.contains("peak_refresh_rate 240.0"))
         assertEquals("刷新率回系统默认", performance[1].undo?.title)
 
         val balanced = PerformanceCommands.presetSteps(PerformanceCommands.Preset.BALANCED)
