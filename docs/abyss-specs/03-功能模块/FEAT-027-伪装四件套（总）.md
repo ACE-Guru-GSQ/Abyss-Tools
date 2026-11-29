@@ -69,5 +69,5 @@
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 0.2 | 2026-11-28 | v0.10.2 修订：`DisguiseShared.ShizukuGuardBanner` 保留原签名并新增泛化 `CapabilityGuardBanner(required, snapshot, …)`（缺 Shizuku 走旧横幅、缺其它能力走 `CapabilityGuardCard`）；机型伪装页接入五级模式卡（`FEAT-040`）。 |
-| 0.3 | 2026-11-29 | v0.11.0 修订（FR-001 落地）：`DisguiseBootPolicy` 纯 Kotlin 决策内核（opt-in × active × 重试额度）+ `DisguiseBootReceiver`（BOOT_COMPLETED → setAndAllowWhileIdle 延迟尝试 → goAsync 执行/续约/放弃入 DiagnosticsLog）；DisguiseSettings 落盘位 signalActive / batterySpoofActive + 两枚 opt-in 开关（默认关）。回归用例：`DisguiseBootPolicyTest`；真机重启恢复按 QA-003。 |
+| 0.3 | 2026-11-29 | v0.11.0 修订（FR-001 落地）：`DisguiseBootPolicy` 纯 Kotlin 决策内核（opt-in × active × 重试额度）+ `DisguiseBootReceiver`（BOOT_COMPLETED → setAndAllowWhileIdle 延迟尝试 → goAsync 执行/续约/放弃入 DiagnosticsLog）；DisguiseSettings 落盘位 signalActive / batterySpoofActive + 两枚 opt-in 开关（默认关）。自检加固：整批命令 8s 总预算严格收进 goAsync 十秒窗口（官方广播指南红线，预算耗尽如实计失败）；signalActive 事实位单写者归位服务生命周期（通知栏停止 / 自停同样准确清位）。回归用例：`DisguiseBootPolicyTest`；真机重启恢复按 QA-003。 |
 

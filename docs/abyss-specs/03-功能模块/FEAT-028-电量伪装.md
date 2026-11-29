@@ -70,5 +70,5 @@ dumpsys battery set/unplug/reset 官方电池测试通道，全系统生效；v0
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
-| 0.2 | 2026-11-29 | v0.11.0 修订（FR-004~FR-006）：充电源控制（`set ac/usb` 显式双向 + AC/USB powered 行解析）、守护 START_STICKY + null intent 重读配置、连续 3 次读数核验（偏离如实停止 / 读不到不计数）。回归用例：`ShizukuCommandsTest` 充电源段。 |
+| 0.2 | 2026-11-29 | v0.11.0 修订（FR-004~FR-006）：充电源控制（`set ac/usb` 显式双向 + AC/USB powered 行解析）、守护 START_STICKY + null intent 重读配置、连续 3 次读数核验（偏离如实停止 / 读不到不计数）。自检加固：前台通知随 onStartCommand 对齐实际守护参数（STICKY 重启 / 再应用不再陈旧）。回归用例：`ShizukuCommandsTest` 充电源段。 |
 
