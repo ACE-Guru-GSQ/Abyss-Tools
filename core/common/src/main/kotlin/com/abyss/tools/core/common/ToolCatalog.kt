@@ -18,7 +18,7 @@ package com.abyss.tools.core.common
  *                            型能力：应用构建器（旗舰）+ 病毒拦截（新）+
  *                            虚拟机（新）。曾经的六仓（终端 / Python /
  *                            沙箱 / 媒体 / 网络 / 备份）已归档
- *  - [ToolStatus.FRAMEWORK]  框架占位词汇位（v0.10.12 起目录内清零，见 FEAT-041）
+ *  - [ToolStatus.FRAMEWORK]  框架占位词汇位（v0.10.16 起目录内清零，见 FEAT-041）
  *
  * 分界纪律（v0.8.0 收紧）：**只有「自带完整引擎」的能力才做成插件**——
  * 构建底座（Alpine+PRoot）、病毒特征引擎（ClamAV 级）、整机虚拟机
