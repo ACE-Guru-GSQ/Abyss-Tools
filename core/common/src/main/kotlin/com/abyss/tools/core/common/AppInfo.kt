@@ -7,7 +7,7 @@ package com.abyss.tools.core.common
  */
 object AppInfo {
     const val VERSION_NAME: String = "0.11.0"
-    const val VERSION_CODE: Int = 65
+    const val VERSION_CODE: Int = 71
     const val CHANNEL: String = "stable"
     const val BUILD_TYPE: String = "release"
     const val MIN_SDK: Int = 28
