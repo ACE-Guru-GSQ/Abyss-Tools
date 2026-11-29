@@ -131,3 +131,4 @@ AbyssBackStack.replace(screen)
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-28 | 创建（v0.10.2）：ToolAccess 矩阵 27 条 + GatedToolCard + 门禁说明页 + 受限模式进入 + 返回栈 `ungated` 序列化；替代 PR #30 首版「requiredCapabilities 与 display_tier 强制对齐」的档位驱动门禁。 |
+| 0.2 | 2026-11-29 | v0.10.19：矩阵扩至 26 条 —— `device-admin`（N-DO-001 面板转正）以零权限查看 + 策略动作需 `DEVICE_ADMIN_ACTIVE` 双模式入表；`ToolCatalogTest` 计数与零权限集合同步（FEAT-041 两占位下线后的第三次计数对账：27 → 25 → 26）。 |

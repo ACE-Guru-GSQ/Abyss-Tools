@@ -80,6 +80,7 @@ import com.abyss.tools.feature.settings.SettingsScreen
 import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
+import com.abyss.tools.feature.syspower.DeviceAdminScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
 import com.abyss.tools.feature.terminal.TerminalScreen
 import com.abyss.tools.feature.wallpaper.WallpaperScreen
@@ -712,6 +713,14 @@ fun AbyssRoot(
                                     onBack = { backStack.pop() },
                                     privilegeSnapshot = privilegeSnapshot,
                                     onOpenCapability = onOpenCapability,
+                                )
+
+                                // ── N-DO-001（v0.10.19）：设备管理器能力面板 ──
+                                ToolCatalog.ID_DEVICE_ADMIN -> DeviceAdminScreen(
+                                    gateway = registry.devicePolicyGateway,
+                                    snapshot = privilegeSnapshot,
+                                    onOpenCapability = onOpenCapability,
+                                    onBack = { backStack.pop() },
                                 )
 
                                 // ── 其余工具：通用占位页（内置卡 / 插件卡 / 路线图卡）──

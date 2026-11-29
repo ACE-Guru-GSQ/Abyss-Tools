@@ -34,6 +34,9 @@ import com.abyss.tools.feature.appmgr.AppInfoProvider
 import com.abyss.tools.feature.appmgr.PackageManagerProvider
 import com.abyss.tools.feature.disguise.DisguiseSettings
 import com.abyss.tools.feature.settings.SettingsRepository
+import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
+import com.abyss.tools.feature.syspower.DevicePolicyGateway
+import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
 import com.abyss.tools.install.PackageInstallerApkGateway
 import com.abyss.tools.install.PublisherSignatures
 import com.abyss.tools.plugin.api.PluginContract
@@ -81,6 +84,13 @@ object ServiceRegistry {
     lateinit var privilegeRepository: PrivilegeRepository
 
     /**
+     * N-DO-001（v0.10.19）：设备管理器面板的 DPM 网关 —— 官方
+     * DevicePolicyManager 通道（与 Shizuku 无关），receiver 组件名由
+     * 本仓装配（feature 模块不反向依赖 :app，手动 DI 同构 ShellGateway）。
+     */
+    lateinit var devicePolicyGateway: DevicePolicyGateway
+
+    /**
      * 宿主 PluginBroker（ARC-104 §4）：主壳内部模块消费 Linux 底座的唯一入口
      * `getInternalSession()` —— 宿主自校验 + 能力收敛 + 60s 内部 grant + 审计分账；
      * 底座未装即 E_RUNTIME_UNAVAILABLE（UI 一键引导），绝不谎报可用。
@@ -125,6 +135,15 @@ object ServiceRegistry {
 
         // ARC-011：权限能力探测 + 快照仓储（init 即探测一次，首帧不展示假态）
         privilegeRepository = PrivilegeRepository(AndroidPrivilegeProbe(appContext))
+
+        // N-DO-001：设备管理器面板网关（官方 DPM 通道，receiver 组件名在此装配）
+        devicePolicyGateway = AndroidDevicePolicyGateway(
+            context = appContext,
+            adminComponent = android.content.ComponentName(
+                appContext,
+                AbyssDeviceAdminReceiver::class.java,
+            ),
+        )
 
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
         // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）。

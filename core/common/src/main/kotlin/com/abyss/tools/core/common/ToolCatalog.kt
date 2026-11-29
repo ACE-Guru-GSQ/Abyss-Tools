@@ -96,6 +96,9 @@ object ToolCatalog {
     const val ID_DYNAMIC_ISLAND = "dynamic-island"
     const val ID_LIVE_WALLPAPER = "live-wallpaper"
 
+    /** N-DO-001（v0.10.19）：设备管理器能力面板（官方 DPM 通道，零 Shizuku 依赖）。 */
+    const val ID_DEVICE_ADMIN = "device-admin"
+
     /** N-PRV-001（v0.10.10）：隐私守卫占位转正。 */
     const val ID_PRIVACY_GUARD = "privacy-guard"
 
@@ -238,6 +241,22 @@ object ToolCatalog {
                     mode("处置", setOf(SH), "隔离 / 卸载"),
                 ),
                 guide = ToolGuide.PLUGINS,
+            ),
+        ),
+        ToolDef(
+            id = ID_DEVICE_ADMIN,
+            title = "设备管理器",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "shield",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("身份查看", NONE, "零授权，激活引导"),
+                    mode("策略动作", setOf(DAD), "官方 DPM API"),
+                    mode("隐藏状态栏", setOf(DAD), "设备所有者 + Android 14"),
+                ),
+                guide = ToolGuide.DEVICE_ADMIN,
             ),
         ),
 
