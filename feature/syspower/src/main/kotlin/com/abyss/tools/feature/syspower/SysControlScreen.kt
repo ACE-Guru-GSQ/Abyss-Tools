@@ -310,7 +310,7 @@ fun SysControlScreen(
     // ── v0.11.0 性能域 ──────────────────────────────────────────────────
 
     /** 旧值可恢复的条件：峰值/下限齐备且为整数值（浮点怪值诚实走 delete 兜底）。 */
-    private fun refreshUndoOrNull(): SysAction? {
+    fun refreshUndoOrNull(): SysAction? {
         val peak = peakRate
         val min = minRate
         return if (peak != null && min != null && peak % 1f == 0f && min % 1f == 0f) {
