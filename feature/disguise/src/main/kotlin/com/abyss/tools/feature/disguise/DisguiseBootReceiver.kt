@@ -115,7 +115,7 @@ class DisguiseBootReceiver : BroadcastReceiver() {
                 DiagnosticsLog.info(
                     DiagnosticsLog.Kind.SHIZUKU,
                     "boot-restore",
-                    "开机恢复执行：$decision.actions",
+                    "开机恢复执行：${decision.actions}",
                 )
             }
         }

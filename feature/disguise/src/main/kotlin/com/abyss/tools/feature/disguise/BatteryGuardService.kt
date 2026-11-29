@@ -178,7 +178,7 @@ class BatteryGuardService : Service() {
         mismatchStreak += 1
         if (mismatchStreak >= MISMATCH_LIMIT) {
             lastError = "电量伪装被系统回写（读数 $level% ≠ 伪装 $guardLevel%，" +
-                "连续 $MISMATCH_LIMIT 次核验偏离），守护已停止 —— 请重新应用伪装"
+                "连续 $MISMATCH_LIMIT 次核验偏离），守护已停止，请重新应用伪装"
             loopRunning = false
             isGuarding = false
             stopSelf()

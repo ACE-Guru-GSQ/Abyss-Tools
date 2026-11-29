@@ -858,7 +858,7 @@ private fun PerformancePresetCard(
         }
         Spacer(Modifier.size(6.dp))
         Text(
-            text = "组合动作逐条执行并记入会话日志，可逐条撤销；均衡档即系统默认",
+            text = "组合动作逐条执行并记入会话日志，可逐条撤销（均衡档即系统默认）",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -899,7 +899,7 @@ private fun RefreshRateCard(
         }
         Spacer(Modifier.size(6.dp))
         Text(
-            text = "写入值超出面板支持时系统自动夹取；峰值 = 下限即锁定最高档",
+            text = "写入值超出面板支持时系统自动夹取，峰值 = 下限即锁定最高档",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -936,7 +936,7 @@ private fun CachedProcessesCard(
         }
         Spacer(Modifier.size(6.dp))
         Text(
-            text = "诚实边界：Google 服务同步可能回写该值；取值域封顶 128（极端值有系统风险）",
+            text = "诚实边界：Google 服务同步可能回写该值，取值域封顶 128（极端值有系统风险）",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
