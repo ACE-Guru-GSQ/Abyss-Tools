@@ -53,17 +53,19 @@ class ToolCatalogTest {
     // ── FEAT-039（v0.10.2）：权限矩阵数据契约 ───────────────────────────
 
     @Test
-    fun `全部 24 条工具都登记了 access 且与权限矩阵一致`() {
-        assertEquals(24, ToolCatalog.tools.size)
+    fun `全部 27 条工具都登记了 access 且与权限矩阵一致`() {
+        assertEquals(27, ToolCatalog.tools.size)
         val expected: Map<String, Set<Capability>> = mapOf(
             "app-builder" to setOf(Capability.SHIZUKU_SHELL, Capability.INSTALL_UNKNOWN),
             "linux-runtime" to setOf(Capability.SHIZUKU_SHELL, Capability.INSTALL_UNKNOWN),
             "app-manager" to setOf(Capability.SHIZUKU_SHELL),
             "system-control" to setOf(Capability.SHIZUKU_SHELL),
             "shizuku-kit" to setOf(Capability.SHIZUKU_SHELL),
+            "battery-doctor" to emptySet(),
             "virus-guard" to setOf(Capability.SHIZUKU_SHELL, Capability.INSTALL_UNKNOWN, Capability.APP_OBSERVE),
             "terminal" to setOf(Capability.SHIZUKU_SHELL),
             "script-lab" to setOf(Capability.SHIZUKU_SHELL),
+            "code-editor" to emptySet(),
             "task-blueprint" to setOf(Capability.SHIZUKU_SHELL),
             "sandbox-space" to setOf(Capability.SHIZUKU_SHELL),
             "dual-open" to setOf(Capability.SHIZUKU_SHELL),
@@ -80,6 +82,7 @@ class ToolCatalogTest {
             "live-wallpaper" to emptySet(),
             "network-audit" to emptySet(),
             "backup-master" to emptySet(),
+            "time-shift" to emptySet(),
         )
         assertEquals(expected.keys, ToolCatalog.tools.map { it.id }.toSet())
         ToolCatalog.tools.forEach { tool ->
@@ -120,7 +123,8 @@ class ToolCatalogTest {
             setOf(
                 "qr-craft", "media-lab", "backup-master", "network-audit",
                 "widget-studio", "live-wallpaper",
-                "privacy-guard",             ),
+                "battery-doctor", "code-editor", "privacy-guard", "time-shift",
+            ),
             zero,
         )
     }
@@ -151,12 +155,5 @@ class ToolCatalogTest {
                 tool.title.none { it in "。；——" },
             )
         }
-    }
-
-    @Test
-    fun `FRAMEWORK 占位已清零（FEAT-041 处置决策）`() {
-        assertEquals(0, ToolCatalog.tools.count { it.status == ToolStatus.FRAMEWORK })
-        listOf("battery-doctor", "code-editor", "time-shift")
-            .forEach { assertNull(ToolCatalog.byId(it)) }
     }
 }
