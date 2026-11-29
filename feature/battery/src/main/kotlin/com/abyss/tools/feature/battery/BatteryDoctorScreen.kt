@@ -283,7 +283,7 @@ fun BatteryDoctorScreen(
                         )
                     }
                     Text(
-                        text = "本地 BatteryManager 直读；深层数据需下方 Shizuku 通道",
+                        text = "本地直读，深层走 Shizuku",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -453,7 +453,7 @@ fun BatteryDoctorScreen(
             title = { Text(text = "确认收编", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text(
-                    text = "将强停 $pkg。收编可撤销（撤销会拉回该应用），系统应用已被前置拦截。",
+                    text = "将强停 $pkg。收编可撤销（撤销会拉回该应用），系统应用已被前置拦截。", // keep-text: 高危确认：FR-002 收编二次确认（强停不可逆风险的知情同意）
                 )
             },
             confirmButton = {

@@ -40,8 +40,8 @@ class BatteryDoctorCommandsTest {
     @Test
     fun `新形态估算段解析应用降序与系统分量`() {
         val est = BatteryStatsCommands.parsePowerEstimate(statsNew)!!
-        assertEquals(4388.0, est.capacityMah!!)
-        assertEquals(506.0, est.computedDrainMah!!)
+        assertEquals(4388.0, est.capacityMah!!, 0.001)
+        assertEquals(506.0, est.computedDrainMah!!, 0.001)
         assertEquals(3, est.apps.size)
         // mah 降序：45.2 → 12.5 → 1.2
         assertEquals("u0a12", est.apps[0].owner)
@@ -58,8 +58,8 @@ class BatteryDoctorCommandsTest {
     @Test
     fun `旧形态分离 Capacity 与 Computed 行`() {
         val est = BatteryStatsCommands.parsePowerEstimate(statsOld)!!
-        assertEquals(3000.0, est.capacityMah!!)
-        assertEquals(210.0, est.computedDrainMah!!)
+        assertEquals(3000.0, est.capacityMah!!, 0.001)
+        assertEquals(210.0, est.computedDrainMah!!, 0.001)
         assertEquals(1, est.apps.size)
         assertEquals(100005, est.apps[0].uid)
         assertEquals(listOf("Screen"), est.system.map { it.owner })
