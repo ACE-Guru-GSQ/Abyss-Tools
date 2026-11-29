@@ -144,6 +144,29 @@ jobs:
             exit 1
           fi
 
+  # ── PR 纪律守卫（diff 红线扫描）───────────────────────────────────────
+  # 与 pr-lint（标题）互补：只扫 PR 新增行，存量代码零影响，把 AGENTS.md
+  # 成文纪律升级为 CI 门禁 —— R1 死点击族（历史复发 4+ 次）/ R2 渠道 URL
+  # 白名单（模块纪律 4）/ R3 SDK 整组红线（ADR-003，勿单独升降）/
+  # R4 玻璃 API 归口（模块纪律 1）。脚本 = tools/pr_guard.py（四仓同构），
+  # 本地同款可跑：git diff --unified=0 main...HEAD | python3 tools/pr_guard.py --diff
+  pr-guard:
+    name: PR Guard (diff red-lines)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout (full history for base diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan PR diff (AGENTS.md red lines)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: python3 tools/pr_guard.py
+
   # ── 更新通道清单校验（防手写 JSON 漂移）────────────────────────────────
   # 夹具 schema / 插件索引完整性 / changelog 序 / 版本同步（build.gradle
   # ↔ AppInfo）/ tools 脚本语法。发布仓与插件中心仓另有同款校验，三处同构。

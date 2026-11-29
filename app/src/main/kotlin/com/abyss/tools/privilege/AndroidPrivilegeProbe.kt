@@ -68,7 +68,6 @@ class AndroidPrivilegeProbe(
         when (val status = runCatching { ShizukuMonitor.current() }.getOrDefault(ShizukuStatus.NotRunning)) {
             ShizukuStatus.NotRunning -> {
                 reasons[Capability.SHIZUKU_SHELL] = "Shizuku 未运行"
-                reasons[Capability.SHIZUKU_ROOT] = "Shizuku 未运行"
             }
             is ShizukuStatus.Running -> {
                 facet = ShizukuFacet(
@@ -80,15 +79,8 @@ class AndroidPrivilegeProbe(
                 )
                 if (status.authorized) {
                     capabilities += Capability.SHIZUKU_SHELL
-                    if (status.serverUid == 0) {
-                        capabilities += Capability.SHIZUKU_ROOT
-                    } else {
-                        reasons[Capability.SHIZUKU_ROOT] =
-                            if (status.serverUid == null) "服务端身份未知" else "服务端以 shell 身份运行"
-                    }
                 } else {
                     reasons[Capability.SHIZUKU_SHELL] = "Shizuku 运行中但未授权本应用"
-                    reasons[Capability.SHIZUKU_ROOT] = "Shizuku 未授权"
                 }
             }
         }

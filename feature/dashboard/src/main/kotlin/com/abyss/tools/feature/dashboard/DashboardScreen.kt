@@ -47,8 +47,8 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.HelpIconButton
 import com.abyss.tools.core.designsystem.component.InteractiveStatusChip
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.TierBadge
 import com.abyss.tools.core.designsystem.component.TierExplanationDialog
 import com.abyss.tools.core.designsystem.component.entranceStagger
@@ -156,7 +156,7 @@ fun DashboardScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.size(10.dp))
-                StatusChip(text = "v${AppInfo.VERSION_NAME}", tone = ChipTone.OK)
+                LabeledStatusChip(text = "v${AppInfo.VERSION_NAME}", tone = ChipTone.OK)
             }
             Text(
                 text = "系统级超级工具箱 · 无 Root · Shizuku + 沙箱 + 脚本引擎",
@@ -187,8 +187,10 @@ fun DashboardScreen(
                                 ShizukuUi.RunningUnauthorized -> "Shizuku · 未授权" to ChipTone.WARN
                                 ShizukuUi.NotRunning -> "Shizuku · 未运行" to ChipTone.NEUTRAL
                             }
-                            StatusChip(text = shizukuLabel, tone = shizukuTone)
-                            StatusChip(
+                            // 审查修正 0.7：旧调用回退分支的圆点只进 contentDescription，
+                            // 肉眼不可见 —— 换 LabeledStatusChip 回补可见文字。
+                            LabeledStatusChip(text = shizukuLabel, tone = shizukuTone)
+                            LabeledStatusChip(
                                 text = if (installPermGranted) "安装未知应用 · 已允许" else "安装未知应用 · 未允许",
                                 tone = if (installPermGranted) ChipTone.OK else ChipTone.WARN,
                             )
@@ -379,14 +381,14 @@ private fun UpdateCard(
                         strokeWidth = 2.dp,
                     )
 
-                    is UpdateUi.UpToDate -> StatusChip("已是最新", ChipTone.OK)
-                    is UpdateUi.Available -> StatusChip(
+                    is UpdateUi.UpToDate -> LabeledStatusChip("已是最新", ChipTone.OK)
+                    is UpdateUi.Available -> LabeledStatusChip(
                         if (updateUi.patchApplicable) "增量可用" else "新版本",
                         ChipTone.WARN,
                     )
 
-                    is UpdateUi.Failed -> StatusChip("检查失败", ChipTone.ERROR)
-                    UpdateUi.Idle -> StatusChip("待检查", ChipTone.NEUTRAL)
+                    is UpdateUi.Failed -> LabeledStatusChip("检查失败", ChipTone.ERROR)
+                    UpdateUi.Idle -> LabeledStatusChip("待检查", ChipTone.NEUTRAL)
                 }
             }
             Spacer(Modifier.size(8.dp))
@@ -449,7 +451,7 @@ private fun PluginEntryCard(
                 modifier = Modifier.weight(1f),
             )
             if (installedPluginCount > 0) {
-                StatusChip("本机已装 $installedPluginCount", ChipTone.OK)
+                LabeledStatusChip("本机已装 $installedPluginCount", ChipTone.OK)
             }
         }
         Spacer(Modifier.size(10.dp))
@@ -520,6 +522,16 @@ private fun PrivilegeStatusArea(
                 HelpIconButton(onClick = onExplain)
             }
             Spacer(Modifier.weight(1f))
+            // 审查修正 0.7：serverIdentity（root / shell）补上屏 —— 此前只有
+            // variantHint 有 UI 消费方，服务端身份扇出后无展示。
+            snapshot.shizuku.serverIdentity?.let { identity ->
+                Text(
+                    text = "服务端 $identity",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(8.dp))
+            }
             snapshot.shizuku.variantHint?.let { hint ->
                 Text(
                     text = hint,

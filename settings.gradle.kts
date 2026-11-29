@@ -81,3 +81,4 @@ include(":feature:netaudit")    // 流量审计（dumpsys netstats 应用维度�
 include(":feature:backup")      // 备份迁移（APK 库 + zip 导出 + 防护恢复）
 include(":feature:syspower")    // 系统控制中心（授权总管 AppOps + pm grant/revoke + 显示/电源）
 include(":feature:widgets")     // 组件工坊（黑洞动态时钟桌面组件 + 实时预览）
+include(":feature:privacyguard") // 隐私守卫（N-PRV-001：FLAG_SECURE 防截屏 + appops 时序监控）

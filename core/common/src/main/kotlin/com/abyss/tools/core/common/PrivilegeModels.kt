@@ -50,11 +50,8 @@ enum class Capability(
     /** 本 App 无障碍服务已启用且已绑定。 */
     ACCESSIBILITY("无障碍", CapabilityGuide.ACCESSIBILITY, 20),
 
-    /** Shizuku binder 存活且已授权本应用（uid 2000 / 0 细分见 SHIZUKU_ROOT）。 */
+    /** Shizuku binder 存活且已授权本应用。 */
     SHIZUKU_SHELL("Shizuku", CapabilityGuide.SHIZUKU, 10),
-
-    /** Shizuku.getUid() == 0：仅用于高危动作二次门禁，不单独升档。 */
-    SHIZUKU_ROOT("Shizuku root", CapabilityGuide.SHIZUKU, 60),
 
     /** canRequestPackageInstalls()。 */
     INSTALL_UNKNOWN("安装未知应用", CapabilityGuide.INSTALL_SOURCES, 30),
@@ -166,7 +163,7 @@ object TierCalculator {
 
     /**
      * 优先级 ULTRA > MAX > SENIOR > ADVANCED > BASIC，只用于展示选一个标签。
-     * INSTALL_UNKNOWN / OVERLAY / APP_OBSERVE / SELF_BRANDING / SHIZUKU_ROOT 不升档。
+     * INSTALL_UNKNOWN / OVERLAY / APP_OBSERVE / SELF_BRANDING 不升档。
      */
     fun compute(capabilities: Set<Capability>): PrivilegeTier = when {
         capabilities.containsAll(table.getValue(PrivilegeTier.ABYSS_ULTRA)) -> PrivilegeTier.ABYSS_ULTRA

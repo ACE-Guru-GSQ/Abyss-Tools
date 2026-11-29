@@ -96,6 +96,9 @@ object ToolCatalog {
     const val ID_DYNAMIC_ISLAND = "dynamic-island"
     const val ID_LIVE_WALLPAPER = "live-wallpaper"
 
+    /** N-PRV-001（v0.10.10）：隐私守卫占位转正。 */
+    const val ID_PRIVACY_GUARD = "privacy-guard"
+
     /** v0.8.0 大内置化：原六插件 + 新能力的稳定 id。 */
     const val ID_TERMINAL = "terminal"
     const val ID_SCRIPT_LAB = "script-lab"
@@ -124,7 +127,6 @@ object ToolCatalog {
     private val OBS = Capability.APP_OBSERVE
     private val DHZ = Capability.DHIZUKU_ACTIVE
     private val DAD = Capability.DEVICE_ADMIN_ACTIVE
-    private val ROOT = Capability.SHIZUKU_ROOT
     private val NONE: Set<Capability> = emptySet()
     private val DO: Set<Capability> = setOf(DHZ, DAD)
 
@@ -170,7 +172,6 @@ object ToolCatalog {
                 modes = listOf(
                     mode("PRoot 域", NONE, "用户态执行，仅本地"),
                     mode("Shizuku 域", setOf(SH), "挂载与网络"),
-                    mode("root 域", setOf(ROOT), "高危动作"),
                 ),
                 guide = ToolGuide.PLUGINS,
             ),
@@ -355,12 +356,20 @@ object ToolCatalog {
             ),
         ),
         ToolDef(
-            id = "privacy-guard",
+            id = ID_PRIVACY_GUARD,
             title = "隐私守卫",
             category = ToolCategory.DISGUISE,
-            status = ToolStatus.FRAMEWORK,
+            status = ToolStatus.BUILT_IN,
             iconKey = "visibility_off",
-            access = ToolAccess(),
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("防护开关", NONE, "FLAG_SECURE 本地生效"),
+                    mode("权限审计", setOf(SH), "dumpsys 危险权限"),
+                    mode("时序监控", setOf(SH), "appops 差分记录"),
+                ),
+                guide = ToolGuide.SHIZUKU,
+            ),
         ),
 
         // ── 媒体工具（v0.8.0 内置化：MediaMuxer 无重编码引擎）──────────

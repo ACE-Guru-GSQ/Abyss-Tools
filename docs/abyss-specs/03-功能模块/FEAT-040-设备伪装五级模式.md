@@ -20,7 +20,7 @@
 
 把「设备伪装 low / medium / high / max / ultra」落成**绑定能力集合**的五级模式：每级有明确门槛、明确动作、明确的「诚实边界」；UI **如实标注**「已生效 / 仅生成档案 / 不可用」，绝不把「导出了档案」显示成「已生效」。
 
-**范围内**：`core:common` 新增 `DisguiseMode` 枚举 + `DisguiseModes.effect()` 纯函数（纯 JVM 可单测）；`feature:disguise` 的 `DisguiseSettings.disguiseMode` 偏好（UI 缓存）；`DisguiseModeCard` 组件接入 `ModelSpoofScreen`；`CapabilityGuardBanner` 泛化（旧 `ShizukuGuardBanner` 保留签名做包装）。
+**范围内**：`core:common` 新增 `DisguiseMode` 枚举 + `DisguiseModes.effect()` 纯函数（纯 JVM 可单测）；`feature:disguise` 的 `DisguiseSettings.disguiseMode` 偏好（UI 缓存）；`DisguiseModeCard` 组件接入 `ModelSpoofScreen`；`CapabilityGuardBanner` 泛化（旧 `ShizukuGuardBanner` 保留签名做包装）。**v0.10.7 修订**：模式卡与泛化守卫横幅扩展接入四件套全部页面（电量 / 机型 / 信号 / 定位）。
 **范围外**：Hook 层消费方（`N-SBX-001`）、设备策略动作本体（`N-DO-001`）、无障碍代点的具体业务流程。
 
 ---
@@ -41,7 +41,7 @@
 | FR-001 | `DisguiseMode` 五级，每级绑定能力集合：LOW = ∅（零授权；自身组件能力 `SELF_BRANDING` 恒为真，不作为门槛，快照为空时 low 仍如实为生效）；MEDIUM = `ACCESSIBILITY`；HIGH = `SHIZUKU_SHELL`；MAX = `SHIZUKU_SHELL ∧ ACCESSIBILITY`；ULTRA = `SHIZUKU_SHELL ∧ DHIZUKU_ACTIVE ∧ DEVICE_ADMIN_ACTIVE`。 |
 | FR-002 | `DisguiseModes.effect(mode, snapshot): ModeEffect` 为纯函数：能力不足 → `UNAVAILABLE(缺失能力)`；LOW → `EFFECTIVE`；MEDIUM → `EFFECTIVE`（前台包名感知 + 手势原语可用）；HIGH → `EFFECTIVE`（四件套命令）；MAX → `EFFECTIVE`（HIGH + MEDIUM 组合可执行）但 `note` 如实标注「档案仅导出，待 Hook 层」（STANDARD / DEEP 档案无消费方）；ULTRA → 当前恒 `PROFILE_ONLY`（设备策略面板 `N-DO-001` 未落地，DEEP 档案无注入通道）—— 「已生成档案 ≠ 已生效」。 |
 | FR-003 | `DisguiseSettings.disguiseMode` 持久化偏好键 `disguise_mode`（枚举名，坏值 fail-closed 回 `HIGH`）；**生效模式以 `PrivilegeSnapshot` 实时计算为准**，偏好只作 UI 缓存（与 `FEAT-036 FR-002` 同款纪律）。 |
-| FR-004 | `DisguiseModeCard`：五枚 `SelectableChip`（low / medium / high / max / ultra），能力不足者置灰且点击弹说明而非切换；每级右侧短标签 = 当前 `ModeEffect`（生效 / 仅档案 / 不可用）；顶部一行「当前生效：{按实时能力算出的最高 EFFECTIVE 模式}」。 |
+| FR-004 | `DisguiseModeCard`：五枚 `SelectableChip`（low / medium / high / max / ultra），能力不足者置灰且点击弹说明而非切换；每级右侧短标签 = 当前 `ModeEffect`（生效 / 仅档案 / 不可用）；顶部一行「当前生效：{按实时能力算出的最高 EFFECTIVE 模式}」。接入范围：v0.10.2 为机型伪装页；v0.10.7 扩展至四件套全部页面（电量 / 机型 / 信号 / 定位，共享同一偏好键）。 |
 | FR-005 | 切换到能力不足的模式：不写偏好、不崩，显示「缺 {能力}」短提示；点击「去授权」经 `onOpenCapability(cap)` 跳对应授权页。 |
 | FR-006 | `CapabilityGuardBanner(required, snapshot, …)`：`required ⊆ capabilities` 时不渲染；否则渲染缺失能力横幅（缺失短标签 + 去授权）；`ShizukuGuardBanner` 保留原签名并委托给它（快照缺省时退回旧 Shizuku 单维语义），6 个既有页面零破坏。 |
 | FR-007 | 诚实边界固定文案（短句）：HIGH「不改 ro.product，重启掉档」；MAX「档案仅导出，待 Hook 层」；ULTRA「设备策略面板待落地」；MEDIUM「Android 15+ 需允许受限设置」。 |
@@ -89,7 +89,7 @@ ModelSpoofScreen(..., privilegeSnapshot: PrivilegeSnapshot? = null, onOpenCapabi
 | AC-001 | 纯 JVM 单测（`core:common` 侧 `DisguiseModeEffectTest` 或并入 `PrivilegeTierTest`）：五级 × 能力组合 ≥ 8 例，ULTRA 三项齐全仍为 `PROFILE_ONLY`。 |
 | AC-002 | 普通用户进机型伪装页：模式卡只有 low 标「生效」，medium 及以上置灰；点击 high 弹「缺 Shizuku」提示。 |
 | AC-003 | Shizuku 已授权用户：high 标「生效」，max 标「不可用 · 缺 无障碍」，ultra 标「不可用 · 缺 Dhizuku、设备管理员」。 |
-| AC-004 | 四件套页面顶部横幅行为与 v0.10.1 完全一致（已授权不显示 / 未运行显示打开 Shizuku / 未授权显示立即授权）。 |
+| AC-004 | 四件套页面顶部横幅：已授权不显示 / 未运行显示打开 Shizuku / 未授权显示立即授权（泛化守卫在缺 Shizuku 时与旧横幅行为一致）；v0.10.7 起四页统一接快照与五级模式卡。 |
 | AC-005 | CI 全绿；`ui_text_budget` 通过（边界短句 ≤ 18 字且无长文本标点）。 |
 
 ---
@@ -112,3 +112,4 @@ ModelSpoofScreen(..., privilegeSnapshot: PrivilegeSnapshot? = null, onOpenCapabi
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-28 | 创建（v0.10.2）：五级模式 + 生效真值纯函数 + 模式卡接入机型伪装页 + 守卫横幅泛化。 |
+| 0.2 | 2026-11-29 | 审查修正 0.7（v0.10.7）：模式卡与泛化守卫横幅扩展至四件套全部页面；页头徽章 / 模式卡「当前生效」换 LabeledStatusChip 可见文字。 |

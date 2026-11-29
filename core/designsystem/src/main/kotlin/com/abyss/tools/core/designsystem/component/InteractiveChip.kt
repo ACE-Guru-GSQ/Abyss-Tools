@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
  *
  * UI-001 纪律不动 [StatusChip]（8dp 圆点、40+ 调用点）；这里新增**独立**组件：
  *  - [InteractiveStatusChip]：8dp 圆点 + 短标签 + ≥ 24dp 触控区，点击直达授权页；
+ *  - [LabeledStatusChip]：8dp 圆点 + 可见文字徽章（非交互）—— 审查修正
+ *    0.7：仪表盘等关键状态点（版本 / 更新卡 / 计数）状态文字肉眼可见；
  *  - [HelpIconButton]：小问号；
  *  - [LockBadge]：锁定卡的「锁 + 需 XX」短文案。
  * 全部颜色从 [ChipTone] 派生，业务页不手写 ARGB。
@@ -103,7 +105,7 @@ fun HelpIconButton(
 ) {
     IconButton(onClick = onClick, modifier = modifier.size(28.dp)) {
         Icon(
-            imageVector = Icons.Rounded.HelpOutline,
+            imageVector = Icons.Outlined.HelpOutline,
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
@@ -144,3 +146,37 @@ fun LockBadge(
 
 /** 锁定卡整体降透明度（视觉弱化，不改变语义）。 */
 fun Modifier.lockedAlpha(locked: Boolean): Modifier = if (locked) alpha(0.62f) else this
+
+/**
+ * 可见文字状态徽章（非交互）：8dp 圆点 + 短文字，颜色从 [ChipTone] 派生。
+ * 审查修正 0.7（v0.10.7）：仪表盘版本号 / 更新卡四态 / 插件计数等关键状态点
+ * 的文案此前只进 contentDescription（UI-001 圆点纪律），肉眼不可见 —— 这些点
+ * 改用本组件回补可见文字；[StatusChip] 本体与其余 40+ 调用点零改动。
+ */
+@Composable
+fun LabeledStatusChip(
+    text: String,
+    tone: ChipTone,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .semantics(mergeDescendants = true) { contentDescription = text }
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(tone.content),
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = tone.content,
+        )
+    }
+}

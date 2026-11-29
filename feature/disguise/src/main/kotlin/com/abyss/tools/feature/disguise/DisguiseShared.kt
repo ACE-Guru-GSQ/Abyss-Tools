@@ -41,7 +41,7 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.CapabilityGuardCard
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
-import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.capabilityLabels
 import com.abyss.tools.core.designsystem.component.guideTarget
 import com.abyss.tools.core.designsystem.component.pressScale
@@ -78,7 +78,9 @@ internal fun SpoofHeader(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
-        StatusChip(text = badge, tone = ChipTone.OK)
+        // 审查修正 0.7：页头徽章此前是纯圆点（文字只进 contentDescription）——
+        // 换 LabeledStatusChip 回补可见文字（"主壳内置 · Shizuku 免 Root"）。
+        LabeledStatusChip(text = badge, tone = ChipTone.OK)
     }
 }
 
@@ -174,7 +176,7 @@ internal fun DisguiseModeCard(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            StatusChip(text = "当前生效：${highest.label}", tone = ChipTone.OK)
+            LabeledStatusChip(text = "当前生效：${highest.label}", tone = ChipTone.OK)
         }
         Spacer(Modifier.size(8.dp))
         DisguiseMode.entries.forEach { mode ->
