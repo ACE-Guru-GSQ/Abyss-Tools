@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FEAT-036 少年：背景共用 abyss_icon_background（昼夜切换与深渊之眼一致） -->
+<!-- FEAT-036 少年：原图直用，白底（不抠图、不加描边） -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/abyss_icon_background" />
+    <background android:drawable="@color/abyss_icon_background_char" />
     <foreground android:drawable="@drawable/ic_launcher_foreground_boy" />
 </adaptive-icon>

@@ -3,4 +3,6 @@
     <!-- 深色冷启动背景：与 Compose AbyssDarkColors.background 同源（#0A0E13） -->
     <color name="abyss_background">#0A0E13</color>
     <color name="abyss_icon_background">#0E1620</color>
+    <!-- 角色款图标底：白底插画直用，夜间也用白底（跟随素材本身，不做反色） -->
+    <color name="abyss_icon_background_char">#FFFFFF</color>
 </resources>

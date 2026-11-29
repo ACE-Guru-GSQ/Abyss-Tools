@@ -4,4 +4,6 @@
          消除冷启动黑闪；深色由 values-night/colors.xml 接管 -->
     <color name="abyss_background">#F7FAFE</color>
     <color name="abyss_icon_background">#F0F5FA</color>
+    <!-- 角色款图标底（FEAT-036 少女 / 少年）：素材为白底插画，原图直用、不抠图不描边 -->
+    <color name="abyss_icon_background_char">#FFFFFF</color>
 </resources>
