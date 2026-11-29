@@ -105,25 +105,43 @@ class UpdateChecker(
      * BUG-P1（补丁更新排查报告 §五·P1-2）：跨版本补丁链回放。
      * 从 currentTag 沿 fromTag→toTag 有向图走到 latestTag —— 存在可达链
      * 即返回**第一跳**补丁（安装成功后下一轮检查继续吃下一跳）。
-     * 防环：访问集上限 64;patches.json 缺失 / 解析失败 / 链不可达 → null
-     * （诚实回退整包,绝不猜测）。版本号非法（toTag 空）的条目跳过。
+     *
+     * NB-35（深挖第四轮）：旧实现两处缺陷 ——
+     *  1. **返回体与验路体不一致**：终点回取 `byFrom[currentTag]?.firstOrNull()`
+     *     不带任何谓词 —— 验路走的是 A 补丁，返回的可能是 toTag 为 null 的
+     *     B 补丁（同 fromTag 排序在前），下游合成校验必炸后回退，链路名存实亡；
+     *  2. **贪心死路即弃链**：同 fromTag 多条补丁（稳定链 + 预发布岔路）时
+     *     首条出边走进死胡同 → 整链判不可达，漏掉本可走的旁路。
+     * 改 BFS：firstHop 随队列传播（返回体恒等于验路首跳），死路由兄弟
+     * 边继续探索。防环：访问集上限 64；patches.json 缺失 / 解析失败 /
+     * 链不可达 → null（诚实回退整包，绝不猜测）。toTag 空白条目跳过。
      */
     private suspend fun resolvePatchChain(currentTag: String, latestTag: String): PatchInfo? {
         val manifest = fetchPatches() ?: return null
         if (manifest.patches.isEmpty()) return null
-        val byFrom = manifest.patches.filter { it.toTag != null }.groupBy { it.fromTag }
-        var cursor = currentTag
+        if (currentTag == latestTag) return null // 调用侧已保证 latest > current，防御性兜底
+        val byFrom = manifest.patches
+            .filter { !it.toTag.isNullOrBlank() }
+            .groupBy { it.fromTag }
+        // BFS：firstHop[to] = 从 currentTag 走到 to 的链上第一跳补丁
+        //（currentTag 的直接邻居记自身；更远节点继承上游的 firstHop）。
+        val firstHop = mutableMapOf<String, PatchInfo>()
+        val queue = ArrayDeque<String>()
+        queue += currentTag
         val visited = mutableSetOf(currentTag)
-        while (cursor != latestTag) {
-            val next = byFrom[cursor]
-                ?.firstOrNull { (it.toTag ?: "").isNotBlank() && it.toTag !in visited }
-                ?: return null
-            val to = next.toTag ?: return null
-            visited += to
-            if (visited.size > 64) return null // 防环:链超长视为不可达
-            cursor = to
+        while (queue.isNotEmpty()) {
+            val from = queue.removeFirst()
+            for (edge in byFrom[from].orEmpty()) {
+                val to = edge.toTag ?: continue
+                if (to in visited) continue
+                visited += to
+                if (visited.size > 64) return null // 防环：图超界视为不可达
+                if (to !in firstHop) firstHop[to] = firstHop[from] ?: edge
+                if (to == latestTag) return firstHop.getValue(to)
+                queue += to
+            }
         }
-        return byFrom[currentTag]?.firstOrNull()
+        return null
     }
 
     private fun fetchManifest(url: String): String {

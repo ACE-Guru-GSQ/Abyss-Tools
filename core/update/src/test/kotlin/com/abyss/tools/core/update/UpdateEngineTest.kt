@@ -296,6 +296,107 @@ class UpdateCheckerTest {
         assertTrue(result is UpdateCheckResult.Failed)
     }
 
+    // ── NB-35（深挖第四轮）：跨版本补丁链 BFS 回放 ───────────────────
+
+    /** 双清单假传输：version.json 与 patches.json 按 URL 尾段分流。 */
+    private fun chainTransport(version: String, patches: String): HttpTransport =
+        object : HttpTransport {
+            override fun get(url: String): String =
+                if (url.endsWith("version.json")) version else patches
+            override fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) {}
+        }
+
+    private fun versionJson(name: String, tag: String): String = """
+        {
+          "schema": "abyss-version-v1",
+          "versionName": "$name",
+          "versionCode": 9,
+          "tag": "$tag",
+          "download": {
+            "url": "https://example.com/abyss-$tag.apk",
+            "sizeBytes": 12345678,
+            "sha256": "aa11bb22cc33dd44ee55ff6677889900aabbccddeeff00112233445566778899"
+          }
+        }
+    """.trimIndent()
+
+    @Test
+    fun `链回放返回验路首跳而非 toTag null 冒名条目`() = runTest {
+        // 同 fromTag 两条：toTag=null 排序在前 —— 旧实现终点回取 firstOrNull
+        // 会返回它（与验路补丁不一致），BFS 必须返回真正走过的首跳。
+        val patches = """
+        {
+          "schema": "abyss-patches-v1",
+          "generatedAt": "2026-11-02T12:00:00Z",
+          "latestTag": "v0.3.0",
+          "patches": [
+            { "fromTag": "v0.1.0", "toTag": null, "url": "https://example.com/bad.zip", "sizeBytes": 1, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
+            { "fromTag": "v0.1.0", "toTag": "v0.2.0", "url": "https://example.com/p12.zip", "sizeBytes": 234567, "sha256": "11aabb22cc33dd44ee55ff6677889900aabbccddeeff0011223344556677889900" },
+            { "fromTag": "v0.2.0", "toTag": "v0.3.0", "url": "https://example.com/p23.zip", "sizeBytes": 345678, "sha256": "22bbcc33dd44ee55ff6677889900aabbccddeeff0011223344556677889900aa11bb" }
+          ]
+        }
+        """.trimIndent()
+        val checker = UpdateChecker(
+            chainTransport(versionJson("0.3.0", "v0.3.0"), patches),
+            "https://x/version.json",
+            "https://x/patches.json",
+        )
+        val result = checker.check(current) as UpdateCheckResult.Available
+        assertTrue(result.patchApplicable)
+        assertEquals("v0.1.0", result.patch!!.fromTag)
+        assertEquals("v0.2.0", result.patch!!.toTag)
+    }
+
+    @Test
+    fun `贪心死路不再弃链（BFS 旁路可达）`() = runTest {
+        // v0.1.0 两条出边：死路 v0.1.0→v0.9.9（无后续）排序在前 ——
+        // 旧贪心实现走死路即整链判不可达；BFS 由兄弟边 v0.1.0→v0.2.0 继续走到 v0.3.0。
+        val patches = """
+        {
+          "schema": "abyss-patches-v1",
+          "generatedAt": "2026-11-02T12:00:00Z",
+          "latestTag": "v0.3.0",
+          "patches": [
+            { "fromTag": "v0.1.0", "toTag": "v0.9.9", "url": "https://example.com/dead.zip", "sizeBytes": 1, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
+            { "fromTag": "v0.1.0", "toTag": "v0.2.0", "url": "https://example.com/p12.zip", "sizeBytes": 234567, "sha256": "11aabb22cc33dd44ee55ff6677889900aabbccddeeff0011223344556677889900" },
+            { "fromTag": "v0.2.0", "toTag": "v0.3.0", "url": "https://example.com/p23.zip", "sizeBytes": 345678, "sha256": "22bbcc33dd44ee55ff6677889900aabbccddeeff0011223344556677889900aa11bb" }
+          ]
+        }
+        """.trimIndent()
+        val checker = UpdateChecker(
+            chainTransport(versionJson("0.3.0", "v0.3.0"), patches),
+            "https://x/version.json",
+            "https://x/patches.json",
+        )
+        val result = checker.check(current) as UpdateCheckResult.Available
+        assertTrue(result.patchApplicable)
+        assertEquals("v0.2.0", result.patch!!.toTag)
+    }
+
+    @Test
+    fun `链不可达 → 诚实回退整包`() = runTest {
+        // patches 图与当前版本不连通（无 v0.1.0 出边）
+        val patches = """
+        {
+          "schema": "abyss-patches-v1",
+          "generatedAt": "2026-11-02T12:00:00Z",
+          "latestTag": "v0.3.0",
+          "patches": [
+            { "fromTag": "v0.2.0", "toTag": "v0.3.0", "url": "https://example.com/p23.zip", "sizeBytes": 345678, "sha256": "22bbcc33dd44ee55ff6677889900aabbccddeeff0011223344556677889900aa11bb" }
+          ]
+        }
+        """.trimIndent()
+        val checker = UpdateChecker(
+            chainTransport(versionJson("0.3.0", "v0.3.0"), patches),
+            "https://x/version.json",
+            "https://x/patches.json",
+        )
+        val result = checker.check(current) as UpdateCheckResult.Available
+        assertFalse(result.patchApplicable)
+        assertEquals(null, result.patch)
+        assertTrue(result.manifest.download != null)
+    }
+
     @Test
     fun `坏 JSON → Failed`() = runTest {
         val broken = object : HttpTransport {
