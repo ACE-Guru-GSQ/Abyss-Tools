@@ -466,8 +466,9 @@ fun SignalSpoofScreen(
                                     feedback = "Assertion已更新：${spec.summary}"
                                 }
                                 else -> {
+                                    // 事实位由服务生命周期维护（单写者纪律）——
+                                    // 通知栏「停止」/ 自停同样能准确清位。
                                     SignalOverlayService.start(context, spec)
-                                    settings.signalActive = true
                                     overlayRunning = true
                                     feedbackError = false
                                     feedback = "状态栏显示伪装已启动（截图 / 屏幕共享同视图）"
@@ -485,8 +486,8 @@ fun SignalSpoofScreen(
                     }
                     OutlinedButton(
                         onClick = {
+                            // 事实位由服务 onDestroy 清零（单写者纪律，见服务侧注释）。
                             SignalOverlayService.stop(context)
-                            settings.signalActive = false
                             overlayRunning = false
                             feedbackError = false
                             feedback = "已停止并恢复真实状态栏显示"

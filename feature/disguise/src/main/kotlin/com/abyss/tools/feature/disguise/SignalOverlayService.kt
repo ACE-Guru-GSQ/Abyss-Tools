@@ -89,6 +89,10 @@ class SignalOverlayService : Service() {
             runCatching { spec = DisguiseSettings(this).signalSpec }
                 .onFailure { lastError = "信号规格恢复失败：${it.message ?: it.javaClass.simpleName}" }
         }
+        // FEAT-027 事实位单写者纪律（自检加固）：「运行中」以服务生命周期为
+        // 唯一权威 —— 通知栏「停止」动作 / 悬浮窗失败自停同样会走到
+        // onDestroy 清位，杜绝 UI 层直写残留导致下次开机误恢复。
+        runCatching { DisguiseSettings(this).signalActive = true }
         attachOverlay()
         return START_STICKY
     }
@@ -96,6 +100,8 @@ class SignalOverlayService : Service() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(configReceiver) }
         detachOverlay()
+        // 事实位随生命周期清零（单写者归口：UI 停止 / 通知栏停止 / 自停统一在此收尾）。
+        runCatching { DisguiseSettings(this).signalActive = false }
         super.onDestroy()
     }
 
