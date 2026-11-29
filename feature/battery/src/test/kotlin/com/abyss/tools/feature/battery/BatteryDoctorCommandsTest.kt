@@ -46,9 +46,9 @@ class BatteryDoctorCommandsTest {
         // mah 降序：45.2 → 12.5 → 1.2
         assertEquals("u0a12", est.apps[0].owner)
         assertEquals(45.2, est.apps[0].mah, 0.001)
-        assertEquals(101012, est.apps[0].uid)
+        assertEquals(10012, est.apps[0].uid)
         assertEquals("u0a108", est.apps[1].owner)
-        assertEquals(101108, est.apps[1].uid)
+        assertEquals(10108, est.apps[1].uid)
         assertEquals(0, est.apps[2].uid)
         // 系统分量：Screen / Wifi / Phone standby（Capacity 行不计入）
         assertEquals(setOf("Screen", "Wifi", "Phone standby"), est.system.map { it.owner }.toSet())
@@ -61,7 +61,7 @@ class BatteryDoctorCommandsTest {
         assertEquals(3000.0, est.capacityMah!!, 0.001)
         assertEquals(210.0, est.computedDrainMah!!, 0.001)
         assertEquals(1, est.apps.size)
-        assertEquals(100005, est.apps[0].uid)
+        assertEquals(10005, est.apps[0].uid)
         assertEquals(listOf("Screen"), est.system.map { it.owner })
         assertEquals(88.8, est.system[0].mah, 0.001)
     }
@@ -75,6 +75,24 @@ class BatteryDoctorCommandsTest {
     @Test
     fun `空段只有头没有行返回 null`() {
         assertNull(BatteryStatsCommands.parsePowerEstimate("Estimated power use (mAh):\n\n下一段"))
+    }
+
+    @Test
+    fun `uid 文本转换与 pm 同源编号`() {
+        // u0aN = 10000 + N；u10aN = 100000 + 10000 + N；纯数字原样；名字 uid → null
+        val est = BatteryStatsCommands.parsePowerEstimate(
+            """
+            Estimated power use (mAh):
+                Uid u0a153: 1.0
+                Uid u10a7: 2.0
+                Uid 1000: 3.0
+                Uid android: 4.0
+            """.trimIndent(),
+        )!!
+        assertEquals(10153, est.apps.first { it.owner == "u0a153" }.uid)
+        assertEquals(110007, est.apps.first { it.owner == "u10a7" }.uid)
+        assertEquals(1000, est.apps.first { it.owner == "1000" }.uid)
+        assertNull(est.apps.first { it.owner == "android" }.uid)
     }
 
     // ── UID → 包名反查 ──────────────────────────────────────────────

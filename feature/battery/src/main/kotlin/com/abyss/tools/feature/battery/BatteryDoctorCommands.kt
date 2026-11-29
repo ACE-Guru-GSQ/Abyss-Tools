@@ -128,11 +128,16 @@ object BatteryStatsCommands {
         )
     }
 
-    /** uid 文本 → 数值：u0a123 → 10123；纯数字原样；其余（如 android）null。 */
+    /**
+     * uid 文本 → 数值（与 `pm list -U` 输出同源的真实编号，否则反查永远落空）：
+     * u0a123 → 10123（appId = 10000 + N；App 层 10000–19999）；
+     * u10a123 → 110123（userId × 100000 + appId）；纯数字原样；其余（android）null。
+     */
     private fun String.toUidInt(): Int? {
-        val u0a = Regex("""^u0a(\d+)$""").find(this) ?: return toIntOrNull()
-        val id = u0a.groupValues[1].toIntOrNull() ?: return null
-        return 100000 + id
+        val uXa = Regex("""^u(\d+)a(\d+)$""").find(this) ?: return toIntOrNull()
+        val userId = uXa.groupValues[1].toIntOrNull() ?: return null
+        val appId = uXa.groupValues[2].toIntOrNull() ?: return null
+        return userId * 100_000 + 10_000 + appId
     }
 }
 
