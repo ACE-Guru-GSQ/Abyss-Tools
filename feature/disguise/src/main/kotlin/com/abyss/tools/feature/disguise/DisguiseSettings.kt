@@ -96,6 +96,51 @@ class DisguiseSettings(context: Context) {
             prefs.edit().putBoolean(KEY_BATTERY_USB, value).apply()
         }
 
+    // ── 开机自动恢复（FEAT-027 FR-001：重启后按用户选择恢复）────────────
+
+    private var _signalActive by mutableStateOf(prefs.getBoolean(KEY_SIGNAL_ACTIVE, false))
+
+    /**
+     * 信号覆盖层「运行中」落盘位（启动成功置位 / 停止清位）—— 开机恢复的
+     * 事实依据：**opt-in 是授权，本位是事实**，两者齐备才恢复。
+     */
+    var signalActive: Boolean
+        get() = _signalActive
+        set(value) {
+            _signalActive = value
+            prefs.edit().putBoolean(KEY_SIGNAL_ACTIVE, value).apply()
+        }
+
+    private var _batterySpoofActive by mutableStateOf(prefs.getBoolean(KEY_BATTERY_ACTIVE, false))
+
+    /** 电量伪装「已应用」落盘位（应用成功置位 / 恢复真实清位）。 */
+    var batterySpoofActive: Boolean
+        get() = _batterySpoofActive
+        set(value) {
+            _batterySpoofActive = value
+            prefs.edit().putBoolean(KEY_BATTERY_ACTIVE, value).apply()
+        }
+
+    private var _signalRestoreOnBoot by mutableStateOf(prefs.getBoolean(KEY_SIGNAL_BOOT, false))
+
+    /** 重启后自动恢复信号覆盖层（opt-in，默认关 —— 诚实隐私立场）。 */
+    var signalRestoreOnBoot: Boolean
+        get() = _signalRestoreOnBoot
+        set(value) {
+            _signalRestoreOnBoot = value
+            prefs.edit().putBoolean(KEY_SIGNAL_BOOT, value).apply()
+        }
+
+    private var _batteryRestoreOnBoot by mutableStateOf(prefs.getBoolean(KEY_BATTERY_BOOT, false))
+
+    /** 重启后自动恢复电量伪装（opt-in，默认关；恢复时按守护偏好决定是否拉起守护）。 */
+    var batteryRestoreOnBoot: Boolean
+        get() = _batteryRestoreOnBoot
+        set(value) {
+            _batteryRestoreOnBoot = value
+            prefs.edit().putBoolean(KEY_BATTERY_BOOT, value).apply()
+        }
+
     // ── 机型伪装 ──────────────────────────────────────────────────────
 
     private var _modelProfileId by mutableStateOf(prefs.getString(KEY_MODEL_PROFILE, null))
@@ -267,6 +312,10 @@ class DisguiseSettings(context: Context) {
         const val KEY_BATTERY_GUARD = "battery_guard"
         const val KEY_BATTERY_AC = "battery_ac"
         const val KEY_BATTERY_USB = "battery_usb"
+        const val KEY_SIGNAL_ACTIVE = "signal_overlay_active"
+        const val KEY_BATTERY_ACTIVE = "battery_spoof_active"
+        const val KEY_SIGNAL_BOOT = "signal_restore_on_boot"
+        const val KEY_BATTERY_BOOT = "battery_restore_on_boot"
         const val KEY_MODEL_PROFILE = "model_profile"
         const val KEY_MODEL_LEVEL = "model_spoof_level"
         const val KEY_DISGUISE_MODE = "disguise_mode"

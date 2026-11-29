@@ -305,6 +305,24 @@ fun BatterySpoofScreen(
                         }
                         Switch(checked = guard, onCheckedChange = { guard = it })
                     }
+                    Spacer(Modifier.size(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "重启后自动恢复",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = "开机后等 Shizuku 就绪再重申伪装值（最多重试 3 次）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.batteryRestoreOnBoot,
+                            onCheckedChange = { settings.batteryRestoreOnBoot = it },
+                        )
+                    }
                 }
             }
 
@@ -344,6 +362,7 @@ fun BatterySpoofScreen(
                                     settings.batteryAc = ac
                                     settings.batteryUsb = usb
                                     settings.batteryGuard = guard
+                                    settings.batterySpoofActive = true
                                     if (guard) {
                                         BatteryGuardService.start(context, targetLevel, status, unplug, ac, usb)
                                         guardRunning = true
@@ -379,6 +398,7 @@ fun BatterySpoofScreen(
                                 } else {
                                     "恢复失败"
                                 }
+                                if (ok) settings.batterySpoofActive = false
                                 feedbackDetail = detail.ifBlank { null }
                                 if (ok) systemShowsSpoofed = null
                                 scope.launch {
