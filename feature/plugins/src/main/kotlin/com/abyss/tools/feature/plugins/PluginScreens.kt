@@ -1415,13 +1415,6 @@ private fun legacyPermissionFromId(rawId: String): PluginPermission {
             group = PermissionGroup.EXECUTION,
             desc = "通过 Shizuku 以 adb/shell 身份执行系统级指令（如 pm/cmd/appops）。",
         )
-        "root" -> PermissionRow(
-            id = "root",
-            label = "执行 Root Shell 命令",
-            risk = "高",
-            group = PermissionGroup.EXECUTION,
-            desc = "通过 su 以 root 身份执行系统级指令（最高权限）。",
-        )
         "overlay", "android.permission.SYSTEM_ALERT_WINDOW" -> PermissionRow(
             id = "overlay",
             label = "显示悬浮窗",
@@ -1516,7 +1509,7 @@ internal fun resolvePermissionsForDisplay(entry: PluginIndexEntry): List<PluginP
 
 /** 分组名 → 人话标签。 */
 private fun PermissionGroup.displayName(): String = when (this) {
-    PermissionGroup.EXECUTION -> "执行权限（Shizuku / Root）"
+    PermissionGroup.EXECUTION -> "执行权限（Shizuku）"
     PermissionGroup.NETWORK_INTERNAL -> "网络（本组织通道）"
     PermissionGroup.NETWORK_EXTERNAL -> "网络外传（第三方服务）"
     PermissionGroup.OVERLAY -> "界面覆盖（悬浮窗）"
