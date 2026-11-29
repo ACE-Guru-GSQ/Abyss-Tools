@@ -89,6 +89,7 @@ import com.abyss.tools.core.update.PatchInfo
 import com.abyss.tools.core.update.UpdateFailureClassifier
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
+import kotlin.math.roundToInt
 
 /**
  * 设置仓储（SharedPreferences + Compose 状态直读直写）。
@@ -108,6 +109,44 @@ class SettingsRepository(context: Context) {
         set(value) {
             _glassIntensity = value.coerceIn(0.4f, 1.6f)
             prefs.edit().putFloat(KEY_GLASS_INTENSITY, _glassIntensity).apply()
+        }
+
+    // ── FEAT-042 精调三参：色散 / 边缘光泽 / 膜浓度 ────────────────────
+
+    private var _glassChromatic by androidx.compose.runtime.mutableStateOf(
+        prefs.getBoolean(KEY_GLASS_CHROMATIC, true)
+    )
+
+    /** 折射色散总开关：与件级 AbyssGlassStyle.chromaticAberration 取与。 */
+    var glassChromatic: Boolean
+        get() = _glassChromatic
+        set(value) {
+            _glassChromatic = value
+            prefs.edit().putBoolean(KEY_GLASS_CHROMATIC, value).apply()
+        }
+
+    private var _glassEdgeGlow by androidx.compose.runtime.mutableFloatStateOf(
+        prefs.getFloat(KEY_GLASS_EDGE_GLOW, 1f)
+    )
+
+    /** 边缘光泽系数（0 无光泽 ~ 1 默认）：乘进 Highlight alpha。 */
+    var glassEdgeGlow: Float
+        get() = _glassEdgeGlow
+        set(value) {
+            _glassEdgeGlow = value.coerceIn(0f, 1f)
+            prefs.edit().putFloat(KEY_GLASS_EDGE_GLOW, _glassEdgeGlow).apply()
+        }
+
+    private var _glassTintOpacity by androidx.compose.runtime.mutableFloatStateOf(
+        prefs.getFloat(KEY_GLASS_TINT_OPACITY, 1f)
+    )
+
+    /** 玻璃膜浓度（0.1 极透 ~ 1 默认）：缩放整栏渐变 tint alpha。 */
+    var glassTintOpacity: Float
+        get() = _glassTintOpacity
+        set(value) {
+            _glassTintOpacity = value.coerceIn(0.1f, 1f)
+            prefs.edit().putFloat(KEY_GLASS_TINT_OPACITY, _glassTintOpacity).apply()
         }
 
     private var _checkOnLaunch by mutableStateOf(prefs.getBoolean(KEY_CHECK_ON_LAUNCH, false))
@@ -229,6 +268,9 @@ class SettingsRepository(context: Context) {
 
     private companion object {
         const val KEY_GLASS_INTENSITY = "glass_intensity"
+        const val KEY_GLASS_CHROMATIC = "glass_chromatic"
+        const val KEY_GLASS_EDGE_GLOW = "glass_edge_glow"
+        const val KEY_GLASS_TINT_OPACITY = "glass_tint_opacity"
         const val KEY_CHECK_ON_LAUNCH = "check_updates_on_launch"
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
@@ -926,6 +968,60 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 value = settings.glassIntensity,
                 onValueChange = { settings.glassIntensity = it },
                 valueRange = 0.4f..1.6f,
+            )
+
+            // ── FEAT-042 液态玻璃精调三参：色散 / 边缘光泽 / 膜浓度 ──
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "折射色散",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = settings.glassChromatic,
+                    onCheckedChange = { settings.glassChromatic = it },
+                )
+            }
+
+            Spacer(Modifier.size(10.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "边缘光泽",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusChip(
+                    text = "${(settings.glassEdgeGlow * 100).roundToInt()}%",
+                    tone = ChipTone.INFO,
+                )
+            }
+            Slider(
+                value = settings.glassEdgeGlow,
+                onValueChange = { settings.glassEdgeGlow = it },
+                valueRange = 0f..1f,
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "玻璃膜浓度",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusChip(
+                    text = "${(settings.glassTintOpacity * 100).roundToInt()}%",
+                    tone = ChipTone.INFO,
+                )
+            }
+            Slider(
+                value = settings.glassTintOpacity,
+                onValueChange = { settings.glassTintOpacity = it },
+                valueRange = 0.1f..1f,
             )
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))

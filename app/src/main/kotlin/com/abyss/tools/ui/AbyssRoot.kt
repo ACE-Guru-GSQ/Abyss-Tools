@@ -44,8 +44,11 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
+import com.abyss.tools.core.designsystem.glass.LocalGlassChromatic
+import com.abyss.tools.core.designsystem.glass.LocalGlassEdgeGlow
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
+import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -379,6 +382,10 @@ fun AbyssRoot(
         LocalGlassIntensity provides settings.glassIntensity,
         // 分级降级（v0.7.8）：NO_LENS 档全玻璃件跳过 AGSL lens，其余效果保留
         LocalGlassLensEnabled provides lensEnabled,
+        // FEAT-042 精调三参：色散 / 边缘光泽 / 膜浓度（设置页实时可调，重启保持）
+        LocalGlassChromatic provides settings.glassChromatic,
+        LocalGlassEdgeGlow provides settings.glassEdgeGlow,
+        LocalGlassTintOpacity provides settings.glassTintOpacity,
     ) {
         Box(
             modifier = Modifier
