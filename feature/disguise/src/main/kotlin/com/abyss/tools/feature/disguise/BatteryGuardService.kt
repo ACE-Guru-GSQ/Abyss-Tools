@@ -28,7 +28,10 @@ import kotlin.concurrent.thread
  */
 class BatteryGuardService : Service() {
 
-    private val gateway: ShellGateway = ShizukuShellGateway()
+    // v0.11.0：取 core:shell 进程级共享实例（与 ServiceRegistry 同一并发闸门）。
+    // feature 模块不可依赖 :app（依赖方向 app → feature），故不经 ServiceRegistry
+    // 而直接取网关的共享单例 —— 语义等价，闸门唯一。
+    private val gateway: ShellGateway = ShizukuShellGateway.shared
 
     @Volatile
     private var loopRunning = false
