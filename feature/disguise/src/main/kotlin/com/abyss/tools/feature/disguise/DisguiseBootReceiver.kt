@@ -76,7 +76,7 @@ class DisguiseBootReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun attemptRestore(context: Context, attempt: Int) {
+    private suspend fun attemptRestore(context: Context, attempt: Int) {
         val settings = DisguiseSettings(context)
         val authorized = (ShizukuMonitor.current() as? ShizukuStatus.Running)?.authorized == true
         val decision = DisguiseBootPolicy.decide(
@@ -125,7 +125,7 @@ class DisguiseBootReceiver : BroadcastReceiver() {
      * 电量伪装重申（短超时快速失败：开机链路不该被长命令拖住；部分失败
      * 如实入日志，绝不假装成功）。成功后按守护偏好决定是否拉起持续保持。
      */
-    private fun reapplyBattery(context: Context, settings: DisguiseSettings) {
+    private suspend fun reapplyBattery(context: Context, settings: DisguiseSettings) {
         val gateway = ShizukuShellGateway.shared
         val options = ShellExecOptions(timeoutMs = 5_000, maxStreamBytes = 64 * 1024)
         val commands = buildList {
