@@ -85,6 +85,10 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.abyss.tools.core.update.PatchInfo
+import com.abyss.tools.core.update.UpdateFailureClassifier
+import java.io.File
+import androidx.compose.ui.platform.LocalContext
 
 /**
  * 设置仓储（SharedPreferences + Compose 状态直读直写）。
@@ -244,6 +248,8 @@ private sealed interface CheckUi {
     data class Available(
         val manifest: VersionManifest,
         val patchApplicable: Boolean,
+        /** BUG-P1（补丁更新排查报告 §三）：可用补丁不再在映射时丢弃。 */
+        val patch: PatchInfo? = null,
     ) : CheckUi
     data class Failed(val message: String) : CheckUi
 }
@@ -538,13 +544,15 @@ private fun UpdateSectionPage(
     var selfPhase by remember { mutableStateOf(SelfUpdatePhase.IDLE) }
     var selfProgress by remember { mutableFloatStateOf(-1f) }
     var selfFailure by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     val downloadAndInstall: () -> Unit = {
         val state = checkUi as? CheckUi.Available
         val download = state?.manifest?.download
+        val patch = state?.patch?.takeIf { it.baseSha256 != null }
         val busy = selfPhase == SelfUpdatePhase.DOWNLOADING ||
             selfPhase == SelfUpdatePhase.INSTALLING
-        if (state != null && download != null && !busy) {
+        if (state != null && !busy && (download != null || patch != null)) {
             selfPhase = SelfUpdatePhase.DOWNLOADING
             selfFailure = null
             scope.launch {
@@ -552,13 +560,11 @@ private fun UpdateSectionPage(
                 // 内聚校验（失败即弃缓存，不留 30 MB 坏文件占坑）→ 缓存命中
                 // 秒回（安装失败重试不重付流量）；期望门禁在网关侧 ——
                 // APK versionCode 必须与通道清单一致 + 拒绝降级包。
-                updateManager.downloadVerifiedApk(download) { read, total ->
-                    selfProgress = if (total > 0) read.toFloat() / total else -1f
-                }.onSuccess { file ->
+                val expectation = InstallExpectation(
+                    expectedVersionCode = state.manifest.versionCode.toLong(),
+                )
+                suspend fun installVerified(file: File) {
                     selfPhase = SelfUpdatePhase.INSTALLING
-                    val expectation = InstallExpectation(
-                        expectedVersionCode = state.manifest.versionCode.toLong(),
-                    )
                     val result = withContext(Dispatchers.IO) {
                         updateManager.installApk(file, expectation)
                     }
@@ -566,11 +572,59 @@ private fun UpdateSectionPage(
                         .onSuccess { selfPhase = SelfUpdatePhase.DONE }
                         .onFailure {
                             selfPhase = SelfUpdatePhase.FAILED
-                            selfFailure = it.message ?: "安装失败"
+                            // BUG-P0(补丁更新排查报告 §三):原始 message(含
+                            // status=-2147483648 之类)直出 —— 改经分类器映射
+                            // 为人话 + 可行动提示(UpdateFailureClassifier 的
+                            // INSTALL_* 映射此前全仓无调用点)
+                            selfFailure = UpdateFailureClassifier
+                                .classify(it).formatUserMessage()
                         }
-                }.onFailure {
-                    selfPhase = SelfUpdatePhase.FAILED
-                    selfFailure = it.message ?: "下载失败"
+                }
+                suspend fun downloadWholePackage() {
+                    val dl = download ?: run {
+                        // 通道只有补丁资产而无整包时的诚实兜底文案
+                        selfPhase = SelfUpdatePhase.FAILED
+                        selfFailure = "通道未发布整包资产，且增量合成不可用 —— 请稍后重试" // keep-text: 错误：fail-closed 兼底反馈（无整包资产时的人话提示）
+                        return
+                    }
+                    updateManager.downloadVerifiedApk(dl) { read, total ->
+                        selfProgress = if (total > 0) read.toFloat() / total else -1f
+                    }.onSuccess { file -> installVerified(file) }
+                        .onFailure {
+                            selfPhase = SelfUpdatePhase.FAILED
+                            selfFailure = UpdateFailureClassifier
+                                .classify(it).formatUserMessage()
+                        }
+                }
+                if (patch != null) {
+                    // ── BUG-P1(排查报告 §五·P1-1):优先增量补丁合成 ——
+                    // base/target 双重校验在 VcdiffPatchApplier 内;任何一步
+                    // 失败自动回退整包下载(合成绝不产生半截可安装文件)
+                    val baseApk = context.packageManager
+                        .getPackageInfo(context.packageName, 0)
+                        .applicationInfo?.sourceDir?.let(::File)
+                    if (baseApk == null) {
+                        downloadWholePackage()
+                    } else {
+                        updateManager.downloadAndSynthesize(
+                            patch = patch,
+                            // 摘要优先取补丁自带 targetSha256（与通道双重校验语义一致），
+                            // 兜底 download.sha256；都缺 → 空串，Applier 拒绝合成回退整包
+                            targetSha256 = patch.targetSha256 ?: download?.sha256 ?: "",
+                            targetSizeBytes = download?.sizeBytes ?: 0L,
+                            baseApk = baseApk,
+                        ) { read, total ->
+                            selfProgress = if (total > 0) read.toFloat() / total else -1f
+                        }.onSuccess { synthesized ->
+                            selfFailure = null
+                            installVerified(synthesized)
+                        }.onFailure {
+                            selfPhase = SelfUpdatePhase.DOWNLOADING
+                            downloadWholePackage()
+                        }
+                    }
+                } else {
+                    downloadWholePackage()
                 }
             }
         }
@@ -587,6 +641,7 @@ private fun UpdateSectionPage(
                     is UpdateCheckResult.Available -> CheckUi.Available(
                         manifest = r.manifest,
                         patchApplicable = r.patchApplicable,
+                        patch = r.patch,
                     )
 
                     is UpdateCheckResult.Failed -> CheckUi.Failed(
@@ -980,9 +1035,9 @@ private fun UpdateSectionCard(
                 // 接入 —— 通道即便带增量补丁资产，本次仍走整包覆盖安装。
                 append(
                     if (available.patchApplicable) {
-                        "含增量补丁资产（客户端合成引擎接入前，本次仍整包安装）"
+                        "含增量补丁资产，将优先合成后安装"
                     } else {
-                        "需整包安装"
+                        "本次为整包更新（通道暂无增量补丁资产）"
                     }
                 )
             }
@@ -1017,7 +1072,7 @@ private fun UpdateSectionCard(
         Spacer(Modifier.size(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = onCheck, enabled = checkUi !is CheckUi.Checking) {
-                Text("检查补丁更新")
+                Text("检查更新")
             }
             Spacer(Modifier.size(10.dp))
             OutlinedButton(onClick = onOpenChangelog) { Text("更新日志") }

@@ -99,6 +99,9 @@ object ToolCatalog {
     /** N-PRV-001（v0.10.10）：隐私守卫占位转正。 */
     const val ID_PRIVACY_GUARD = "privacy-guard"
 
+    /** N-BAT-001（v0.10.11）：电池与性能占位转正。 */
+    const val ID_BATTERY_DOCTOR = "battery-doctor"
+
     /** v0.8.0 大内置化：原六插件 + 新能力的稳定 id。 */
     const val ID_TERMINAL = "terminal"
     const val ID_SCRIPT_LAB = "script-lab"
@@ -204,6 +207,22 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "security",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "执行指令"), guide = ToolGuide.SHIZUKU),
+        ),
+        ToolDef(
+            id = ID_BATTERY_DOCTOR,
+            title = "电池与性能",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "bolt",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("实时读数", NONE, "本地 BatteryManager"),
+                    mode("耗电排行", setOf(SH), "batterystats 尽力而为"),
+                    mode("收编与内存", setOf(SH), "force-stop / trim-memory"),
+                ),
+                guide = ToolGuide.SHIZUKU,
+            ),
         ),
         ToolDef(
             id = "virus-guard",

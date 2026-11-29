@@ -44,7 +44,7 @@ data class PluginPermission(
 
 @Serializable
 enum class PermissionGroup {
-    /** 执行 Shizuku/root 命令 */
+    /** 执行 Shizuku 命令（本应用免 Root，不设 root shell 能力） */
     EXECUTION,
     /** 网络访问（仅含本组织更新通道 = INTERNAL，其它 = EXTERNAL） */
     NETWORK_INTERNAL,
@@ -59,7 +59,7 @@ enum class PermissionGroup {
 
     companion object {
         fun fromId(id: String): PermissionGroup = when {
-            id.startsWith("shizuku") || id == "shell" || id == "root" -> EXECUTION
+            id.startsWith("shizuku") || id == "shell" -> EXECUTION
             id == "cloud_hash_lookup" || id == "external_api" -> NETWORK_EXTERNAL
             id == "internet" || id == "update_channel" -> NETWORK_INTERNAL
             id == "overlay" || id.startsWith("window_") -> OVERLAY

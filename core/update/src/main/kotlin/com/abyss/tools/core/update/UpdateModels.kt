@@ -26,7 +26,19 @@ data class PatchInfo(
     val fromTag: String,
     val toTag: String? = null,
     val sizeBytes: Long = 0,
+    /** 补丁文件本体的 SHA-256（下载后先验它，再进合成）。 */
     val sha256: String? = null,
+    /**
+     * BUG-P1（补丁更新排查报告 §五·P1-1）：合成所需的两个摘要 ——
+     *  - [baseSha256]：补丁基线版本 APK 的 SHA-256（vcdiff 合成前校验
+     *    设备上安装包与补丁基线一致；不一致 → 回退整包）；
+     *  - [targetSha256]：合成产物（目标 APK）的 SHA-256（与
+     *    version.json.download.sha256 语义一致，双重校验之一）。
+     * 通道向后兼容：旧清单无这两个字段（null）→ 客户端跳过合成、
+     * 自动回退整包下载（fail-closed，绝不盲合成）。
+     */
+    val baseSha256: String? = null,
+    val targetSha256: String? = null,
 )
 
 @Serializable

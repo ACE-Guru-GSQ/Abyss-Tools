@@ -53,6 +53,7 @@ import com.abyss.tools.feature.appmgr.AppDetailScreen
 import com.abyss.tools.feature.appmgr.AppManagerScreen
 import com.abyss.tools.feature.appmgr.AbyssAppInfo
 import com.abyss.tools.feature.backup.BackupScreen
+import com.abyss.tools.feature.battery.BatteryDoctorScreen
 import com.abyss.tools.feature.blueprint.BlueprintScreen
 import com.abyss.tools.feature.blueprint.BlueprintTab
 import com.abyss.tools.feature.dashboard.DashboardScreen
@@ -691,6 +692,17 @@ fun AbyssRoot(
                                     onBack = { backStack.pop() },
                                     secureScreen = settings.secureScreen,
                                     onSecureScreenChange = { settings.secureScreen = it },
+                                    privilegeSnapshot = privilegeSnapshot,
+                                    onOpenCapability = onOpenCapability,
+                                )
+
+                                // ── N-BAT-001（v0.10.11）：电池与性能占位转正 ──
+                                ToolCatalog.ID_BATTERY_DOCTOR -> BatteryDoctorScreen(
+                                    gateway = registry.shellGateway,
+                                    shizukuStatus = shizukuStatus,
+                                    onRequestShizukuPermission = onRequestShizukuPermission,
+                                    onOpenShizuku = onOpenShizuku,
+                                    onBack = { backStack.pop() },
                                     privilegeSnapshot = privilegeSnapshot,
                                     onOpenCapability = onOpenCapability,
                                 )

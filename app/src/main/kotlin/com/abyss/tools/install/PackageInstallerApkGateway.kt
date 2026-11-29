@@ -1,5 +1,8 @@
 package com.abyss.tools.install
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -162,6 +165,8 @@ class PackageInstallerApkGateway(private val context: Context) : ApkInstallGatew
 
     /** 跨线程可见的安装结果持有器（广播回调主线程 ↔ 阻塞工作线程）。 */
     private class InstallStatus {
+        /** EXTRA_STATUS 是否真的到达 —— 防止哨兵值 Int.MIN_VALUE 被当错误码展示。 */
+        @Volatile var received = false
         @Volatile var status: Int = Int.MIN_VALUE
         @Volatile var message: String? = null
     }
@@ -179,18 +184,29 @@ class PackageInstallerApkGateway(private val context: Context) : ApkInstallGatew
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
+                // BUG-P0（补丁更新排查报告 §四）：无 EXTRA_STATUS 的空回调不再
+                // 计为安装结果 —— 旧实现把哨兵值 Int.MIN_VALUE 原样当错误码展示
+                //（用户看到「status=-2147483648」）。根因是 PendingIntent 用
+                // FLAG_IMMUTABLE 挡住了系统对回调 Intent 的 extras 回填
+                //（下方 FLAG_MUTABLE 修复）；修复后空回调属罕见异常路径，
+                // 忽略之，等待真正的最终广播或超时兜底。
+                if (!intent.hasExtra(PackageInstaller.EXTRA_STATUS)) return
                 val s = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
                 if (s == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    // 未知来源安装：转发系统确认页，等待确认后的最终广播
+                    // 未知来源安装：转发系统确认页，等待确认后的最终广播。
+                    // 后台启动限制下 startActivity 可能被 ROM 拒绝 —— 兜底为
+                    // 高优通知，用户点按打开确认页。
                     val confirm = extractParcelableIntent(intent)
                     if (confirm != null) {
-                        runCatching {
+                        val started = runCatching {
                             confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             context.startActivity(confirm)
-                        }
+                        }.isSuccess
+                        if (!started) notifyConfirmRequired(confirm, sessionId)
                     }
                     return
                 }
+                result.received = true
                 result.status = s
                 result.message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                 latch.countDown()
@@ -200,12 +216,16 @@ class PackageInstallerApkGateway(private val context: Context) : ApkInstallGatew
         registerResultReceiver(action, receiver)
         try {
             val broadcast = Intent(action).setPackage(context.packageName)
-            val pending = PendingIntent.getBroadcast(
-                context,
-                sessionId,
-                broadcast,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            // FLAG_MUTABLE（API 31+ 必需）：系统要向回调 Intent 回填
+            // EXTRA_STATUS —— IMMUTABLE 会得到无 extras 的空广播，这正是
+            // 「安装失败（status=-2147483648）」的确定性根因（补丁更新排查
+            // 报告 §四，公开案例一致）。
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pending = PendingIntent.getBroadcast(context, sessionId, broadcast, flags)
             session.commit(pending.intentSender)
 
             if (!latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
@@ -213,14 +233,69 @@ class PackageInstallerApkGateway(private val context: Context) : ApkInstallGatew
                 throw IOException("安装超时：系统未在 ${TIMEOUT_SECONDS}s 内回报结果（$packageName）")
             }
 
-            when (result.status) {
-                PackageInstaller.STATUS_SUCCESS -> Unit
-                else -> throw IOException(
-                    "安装失败（status=${result.status}）：${result.message ?: "无附加信息"}（$packageName）"
+            when {
+                !result.received -> throw IOException(
+                    "未收到安装结果回调（系统未回传安装状态）—— 请在系统安装器界面查看实际结果；" +
+                        "若反复出现请附设备与系统版本反馈（$packageName）"
                 )
+                result.status == PackageInstaller.STATUS_SUCCESS -> Unit
+                else -> throw IOException(humanizeInstallFailure(result, packageName))
             }
         } finally {
             runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    /**
+     * BUG-P0（补丁更新排查报告 §五·P0-3）：STATUS_FAILURE_*（1~8）映射为
+     * 人话原因，带 EXTRA_STATUS_MESSAGE 与包名。消息尾部保留系统错误码
+     * 关键词（INSTALL_FAILED_* 形式由 EXTRA_STATUS_MESSAGE 自带时分类器
+     * 可直接命中），供 UpdateFailureClassifier 归类为可行动提示。
+     */
+    private fun humanizeInstallFailure(result: InstallStatus, packageName: String): String {
+        val extra = result.message?.let { " —— $it" } ?: ""
+        val reason = when (result.status) {
+            PackageInstaller.STATUS_FAILURE -> "安装被系统中止"
+            PackageInstaller.STATUS_FAILURE_ABORTED -> "安装被用户或系统取消"
+            PackageInstaller.STATUS_FAILURE_BLOCKED -> "安装被系统拦截（请在系统设置中允许安装来源）"
+            PackageInstaller.STATUS_FAILURE_CONFLICT -> "与已安装的应用冲突（版本或签名不兼容）"
+            PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "与设备不兼容（系统版本不满足）"
+            PackageInstaller.STATUS_FAILURE_INVALID -> "安装包无效（文件损坏或被篡改）"
+            PackageInstaller.STATUS_FAILURE_STORAGE -> "存储空间不足"
+            PackageInstaller.STATUS_FAILURE_TIMEOUT -> "安装超时"
+            else -> "安装失败"
+        }
+        return "$reason$extra（$packageName · status=${result.status}）"
+    }
+
+    /**
+     * 确认页后台启动被 ROM 拒绝时的兜底：高优通知点按打开系统安装确认页。
+     * （STATUS_PENDING_USER_ACTION 的确认页 Intent 由系统封装，直接以
+     * contentIntent 形式挂到通知上最稳。）POST_NOTIFICATIONS 未授权时
+     * 静默失败 —— 主路径（startActivity）通常已生效。
+     */
+    private fun notifyConfirmRequired(confirm: Intent, sessionId: Int) {
+        runCatching {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
+            val tap = PendingIntent.getActivity(
+                context,
+                sessionId,
+                confirm.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("安装确认待处理")
+                .setContentText("点按打开系统安装确认页，以完成本次更新")
+                .setContentIntent(tap)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(sessionId, notification)
         }
     }
 
@@ -284,6 +359,7 @@ class PackageInstallerApkGateway(private val context: Context) : ApkInstallGatew
     private companion object {
         const val ACTION_RESULT = "com.abyss.tools.install.INSTALL_RESULT"
         const val TIMEOUT_SECONDS = 120L
+        const val CHANNEL_ID = "app_update_install"
     }
 
     /** 版本号读取（API 28+ longVersionCode，26/27 降级 int 字段）。 */

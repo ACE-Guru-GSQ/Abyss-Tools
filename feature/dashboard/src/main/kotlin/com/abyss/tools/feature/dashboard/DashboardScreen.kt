@@ -228,7 +228,7 @@ fun DashboardScreen(
                 }
             }
 
-            // ── 补丁更新卡（液态玻璃件：采样主内容）────────────────────
+            // ── 版本更新卡（液态玻璃件：采样主内容）────────────────────
             item {
                 Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                     UpdateCard(
@@ -370,7 +370,7 @@ private fun UpdateCard(
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "补丁更新",
+                    text = "版本更新",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -403,8 +403,8 @@ private fun UpdateCard(
                     append(updateUi.notes ?: "（未附说明）")
                     append(" · ")
                     append(
-                        if (updateUi.patchApplicable) "支持从当前版本增量补丁升级"
-                        else "需整包安装（当前版本与补丁链不连续）"
+                        if (updateUi.patchApplicable) "含增量补丁资产，将优先合成后安装"
+                        else "本次为整包更新（通道暂无增量补丁资产）"
                     )
                 }
 
@@ -417,7 +417,7 @@ private fun UpdateCard(
             )
             Spacer(Modifier.size(12.dp))
             Button(onClick = onCheck, enabled = updateUi !is UpdateUi.Checking) {
-                Text("检查补丁更新")
+                Text("检查更新")
             }
         }
     }

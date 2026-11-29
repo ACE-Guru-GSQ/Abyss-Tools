@@ -18,6 +18,8 @@ captures/
 *.apk
 *.aab
 *.vcdiff
+# 测试向量例外（xdelta3 同源 fixture,非构建产物 —— N-UPD-001 VcdiffDecoderTest）
+!core/update/src/test/resources/vcdiff/*.vcdiff
 outputs/
 
 # Python 构建产物
