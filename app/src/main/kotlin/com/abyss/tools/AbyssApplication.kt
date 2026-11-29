@@ -169,6 +169,9 @@ object ServiceRegistry {
             versionJsonUrl = AbyssChannels.VERSION_JSON,
             cacheDir = File(appContext.filesDir, "updates"),
             changelogJsonUrl = AbyssChannels.CHANGELOG_JSON,
+            // BUG-P1（补丁更新排查报告 §五·P1-2）：patches.json 读取点接线 ——
+            // 跨版本补丁链回放自此可用（通道暂无资产时诚实回退整包）
+            patchesJsonUrl = AbyssChannels.PATCHES_JSON,
             apkGateway = apkGateway,
         )
     }

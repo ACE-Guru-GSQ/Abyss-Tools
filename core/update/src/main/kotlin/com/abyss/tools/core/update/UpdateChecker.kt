@@ -72,8 +72,14 @@ class UpdateChecker(
             if (latest <= current) {
                 UpdateCheckResult.UpToDate(latest)
             } else {
-                val patch = manifest.patch
-                val applicable = patch != null && patch.fromTag == currentTag
+                // BUG-P1（补丁更新排查报告 §五·P1-2）：跨版本链回放 ——
+                // 旧实现只认 version.json.patch 且要求 fromTag == 当前 tag,
+                // 跨 N 个版本的升级永远吃不到补丁。现在补上 patches.json
+                // 链式解析:从当前 tag 沿 fromTag→toTag 走到 latestTag 即
+                // 可用补丁（返回链的第一跳,装完下一轮检查继续吃下一跳）。
+                val direct = manifest.patch?.takeIf { it.fromTag == currentTag }
+                val patch = direct ?: resolvePatchChain(currentTag, latest.toTag())
+                val applicable = patch != null
                 UpdateCheckResult.Available(
                     manifest = manifest,
                     latest = latest,
@@ -93,6 +99,31 @@ class UpdateChecker(
             val raw = fetchManifest(url)
             UpdateParsers.parsePatchesManifest(raw)
         }.getOrNull()
+    }
+
+    /**
+     * BUG-P1（补丁更新排查报告 §五·P1-2）：跨版本补丁链回放。
+     * 从 currentTag 沿 fromTag→toTag 有向图走到 latestTag —— 存在可达链
+     * 即返回**第一跳**补丁（安装成功后下一轮检查继续吃下一跳）。
+     * 防环：访问集上限 64;patches.json 缺失 / 解析失败 / 链不可达 → null
+     * （诚实回退整包,绝不猜测）。版本号非法（toTag 空）的条目跳过。
+     */
+    private suspend fun resolvePatchChain(currentTag: String, latestTag: String): PatchInfo? {
+        val manifest = fetchPatches() ?: return null
+        if (manifest.patches.isEmpty()) return null
+        val byFrom = manifest.patches.filter { it.toTag != null }.groupBy { it.fromTag }
+        var cursor = currentTag
+        val visited = mutableSetOf(currentTag)
+        while (cursor != latestTag) {
+            val next = byFrom[cursor]
+                ?.firstOrNull { (it.toTag ?: "").isNotBlank() && it.toTag !in visited }
+                ?: return null
+            val to = next.toTag ?: return null
+            visited += to
+            if (visited.size > 64) return null // 防环:链超长视为不可达
+            cursor = to
+        }
+        return byFrom[currentTag]?.firstOrNull()
     }
 
     private fun fetchManifest(url: String): String {
