@@ -9,13 +9,14 @@ import com.abyss.tools.core.common.LauncherIconGateway
 /**
  * [LauncherIconGateway] PackageManager 实现（FEAT-036）。
  *
- * 图标三选一 = activity-alias（.LauncherCyan/.LauncherRed/.LauncherBlue）
- * 互斥启停：目标 ENABLED、其余 DISABLED、DONT_KILL_APP（桌面即时刷新，
- * 进程是否重启由 ROM 决定 —— UI 侧做预期管理）。MainActivity 组件恒
- * enabled，永不禁用 Activity 本体（否则桌面点图标无响应）。
+ * 图标档位 = activity-alias（.LauncherGirl/.LauncherBoy/.LauncherCyan/
+ * .LauncherRed/.LauncherBlue）互斥启停：目标 ENABLED、其余 DISABLED、
+ * DONT_KILL_APP（桌面即时刷新，进程是否重启由 ROM 决定 —— UI 侧做预期
+ * 管理）。MainActivity 组件恒 enabled，永不禁用 Activity 本体（否则桌面点
+ * 图标无响应）。
  *
  * current() 读组件态推导：恰一个 ENABLED 即命中；全部 DEFAULT 状态 /
- * 多个 ENABLED / 读态失败 → fail-closed 回退 CYAN（不猜）。
+ * 多个 ENABLED / 读态失败 → fail-closed 回退 [LauncherIcon.DEFAULT]（不猜）。
  */
 class PackageLauncherIconGateway(context: Context) : LauncherIconGateway {
 
@@ -49,4 +50,13 @@ class PackageLauncherIconGateway(context: Context) : LauncherIconGateway {
         // 失败回执给人话（UI Snackbar 直显），不抛堆栈。
         throw IllegalStateException("图标切换失败：${e.message ?: "系统拒绝组件状态变更"}")
     }
+
+    override fun reconcile(preferred: LauncherIcon): Boolean = runCatching {
+        val enabledCount = LauncherIcon.entries.count { icon ->
+            packageManager.getComponentEnabledSetting(componentOf(icon)) ==
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        }
+        // 恰一枚 = 现状自洽，绝不多动（用户可能正因为多枚才触发本次自愈）
+        if (enabledCount == 1) false else apply(preferred).isSuccess
+    }.getOrDefault(false)
 }

@@ -205,6 +205,16 @@ class AbyssApplication : Application() {
         ShizukuMonitor.ensureInit(this)
         ServiceRegistry.init(this)
 
+        // ── FEAT-036 图标档位自愈（后台线程）──────────────────────────────
+        // 档位扩容后老用户可能残留「两枚 alias 同时 enabled」（manifest 默认
+        // 只对从未显式设置过的组件生效）。此处仅在数量异常时按偏好收敛，
+        // 恰好一枚 = 零动作；失败静默，绝不因图标状态阻断启动。
+        runCatching {
+            val gateway = ServiceRegistry.launcherIconGateway
+            val preferred = ServiceRegistry.settings.launcherIcon
+            Thread({ runCatching { gateway.reconcile(preferred) } }, "abyss-icon-reconcile").start()
+        }
+
         // ── ARC-011 FR-008 快照刷新时机（全部不跨会话缓存）────────────
         // ① Shizuku binder 生死 / 授权结果 → 重算快照（监听器首调即同步一次）
         runCatching {

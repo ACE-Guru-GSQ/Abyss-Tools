@@ -1,11 +1,13 @@
 package com.abyss.tools.core.common
 
 /**
- * 启动器图标三选一档位（FEAT-036）。
+ * 启动器图标档位（FEAT-036）。
  *
  * 纯 JVM 类型源（零 Android 依赖）；偏好只存字符串（[storageValue]），
  * 不存 ordinal / 类名。真实图标态由 activity-alias 组件启停承载（Android
  * 侧 [LauncherIconGateway] 实现），偏好仅作 UI 显示缓存。
+ *
+ * 档位顺序 = 设置页展示顺序：角色款（少女 / 少年）在前，深渊之眼三款在后。
  */
 enum class LauncherIcon(
     val storageValue: String,
@@ -14,6 +16,8 @@ enum class LauncherIcon(
     /** UI 文案。 */
     val label: String,
 ) {
+    GIRL("girl", "LauncherGirl", "少女"),
+    BOY("boy", "LauncherBoy", "少年"),
     CYAN("cyan", "LauncherCyan", "碧眼"),
     RED("red", "LauncherRed", "绯眼"),
     BLUE("blue", "LauncherBlue", "隐眼"),
@@ -21,14 +25,16 @@ enum class LauncherIcon(
 
     companion object {
 
-        /** 默认档 = 键缺失 = 老用户 = 现状图标。 */
-        val DEFAULT = CYAN
+        /** 默认档 = 键缺失 = 主图标（v0.11.x 起为「少女」角色款）。 */
+        val DEFAULT = GIRL
 
         /**
          * fail-closed 解析：null / 空串 / 未知值一律回退 [DEFAULT]，不抛、
          * 不写回覆盖用户原值（下次读仍回退）。
          */
         fun from(raw: String?): LauncherIcon = when (raw) {
+            GIRL.storageValue -> GIRL
+            BOY.storageValue -> BOY
             CYAN.storageValue -> CYAN
             RED.storageValue -> RED
             BLUE.storageValue -> BLUE
@@ -53,4 +59,16 @@ interface LauncherIconGateway {
      * Binder + Launcher 刷新），调用方切 IO 线程；失败给人话错误不抛。
      */
     fun apply(icon: LauncherIcon): Result<Unit>
+
+    /**
+     * 组件态自愈（档位扩容的升级路径）：确保「恰一个别名 enabled」。
+     *
+     * 为什么需要：manifest 里 alias 的默认启停态只在组件「从未被显式设置」
+     * 时生效 —— 老用户升级后，若其曾显式切换过图标，新增档位会按 manifest
+     * 默认再多开一枚，桌面上出现两个图标。此处仅在 enabled 数 ≠ 1 时按
+     * [preferred] 收敛；恰好一枚时尊重现状（显示真值以组件态为准）。
+     *
+     * 幂等、失败静默（不阻断启动）；阻塞调用，调用方自行切后台线程。
+     */
+    fun reconcile(preferred: LauncherIcon): Boolean
 }

@@ -216,9 +216,9 @@ class SettingsRepository(context: Context) {
     )
 
     /**
-     * 桌面图标三选一（FEAT-036）：只存字符串 "cyan"/"red"/"blue"；
-     * fail-closed 回退 CYAN。显示缓存 —— 真值以 LauncherIconGateway 的
-     * 组件启停态为准（apply 成功后才写回）。
+     * 桌面图标档位（FEAT-036）：只存字符串
+     * "girl"/"boy"/"cyan"/"red"/"blue"；fail-closed 回退默认档。显示缓存 ——
+     * 真值以 LauncherIconGateway 的组件启停态为准（apply 成功后才写回）。
      */
     var launcherIcon: com.abyss.tools.core.common.LauncherIcon
         get() = _launcherIcon
@@ -800,81 +800,93 @@ private fun LauncherIconCard(
             }
             Spacer(Modifier.size(6.dp))
             Text(
-                text = "三款深渊之眼随选随换（图标刷新可能延迟数秒）",
+                text = "五款图标随选随换（图标刷新可能延迟数秒）",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LauncherIcon.entries.forEach { icon ->
-                    val selected = currentIcon == icon
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable(enabled = !busy.value) {
-                                if (busy.value || selected) return@clickable
-                                busy.value = true
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        launcherIcons.apply(icon)
-                                    }
-                                    busy.value = false
-                                    result
-                                        .onSuccess {
-                                            currentIcon = icon
-                                            settings.launcherIcon = icon
-                                            onFeedback("已切换为「${icon.label}」，桌面图标稍后刷新")
-                                        }
-                                        .onFailure {
-                                            onFeedback(it.message ?: "图标切换失败")
-                                        }
-                                }
-                            }
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+            // 五款图标按三列网格铺开（v0.11.x 扩档）：五张挤一行在窄屏会溢出。
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LauncherIcon.entries.chunked(3).forEach { rowIcons ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(MaterialTheme.shapes.large)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .then(
-                                    if (selected) {
-                                        Modifier.border(
-                                            width = 2.dp,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            shape = MaterialTheme.shapes.large,
+                        rowIcons.forEach { icon ->
+                            val selected = currentIcon == icon
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable(enabled = !busy.value) {
+                                        if (busy.value || selected) return@clickable
+                                        busy.value = true
+                                        scope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                launcherIcons.apply(icon)
+                                            }
+                                            busy.value = false
+                                            result
+                                                .onSuccess {
+                                                    currentIcon = icon
+                                                    settings.launcherIcon = icon
+                                                    onFeedback("已切换为「${icon.label}」，桌面图标稍后刷新")
+                                                }
+                                                .onFailure {
+                                                    onFeedback(it.message ?: "图标切换失败")
+                                                }
+                                        }
+                                    }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(MaterialTheme.shapes.large)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(
+                                                    width = 2.dp,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    shape = MaterialTheme.shapes.large,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
                                         )
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        painter = painterResource(
+                                            when (icon) {
+                                                LauncherIcon.GIRL -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_girl
+                                                LauncherIcon.BOY -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_boy
+                                                LauncherIcon.CYAN -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground
+                                                LauncherIcon.RED -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_red
+                                                LauncherIcon.BLUE -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_blue
+                                            },
+                                        ),
+                                        contentDescription = icon.label,
+                                        modifier = Modifier.size(48.dp),
+                                    )
+                                }
+                                Spacer(Modifier.size(6.dp))
+                                Text(
+                                    text = icon.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
                                     } else {
-                                        Modifier
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                 )
-                                .padding(8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(
-                                    when (icon) {
-                                        LauncherIcon.CYAN -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground
-                                        LauncherIcon.RED -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_red
-                                        LauncherIcon.BLUE -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_blue
-                                    },
-                                ),
-                                contentDescription = icon.label,
-                                modifier = Modifier.size(48.dp),
-                            )
+                            }
                         }
-                        Spacer(Modifier.size(6.dp))
-                        Text(
-                            text = icon.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+                        // 末行不足三格：补空位，避免剩余卡片被拉伸（纯占位，不可点击）
+                        repeat(3 - rowIcons.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
