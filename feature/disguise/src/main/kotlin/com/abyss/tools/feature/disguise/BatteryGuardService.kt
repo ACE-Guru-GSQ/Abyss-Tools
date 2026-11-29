@@ -87,7 +87,18 @@ class BatteryGuardService : Service() {
                 }
             }
         }
+        // 自检加固：前台通知是守护的唯一可见运行态 —— 不论新意图（start()
+        // 已更新 companion 参数）还是 STICKY 重启（刚从磁盘恢复），都要把通知
+        // 对齐实际守护参数。onCreate 的首帧只在建进程瞬间有效，无此刷新则
+        // 通知永远停留在旧值（重启后显示默认 50%·放电·强制拔电，误导用户）。
+        runCatching { refreshNotification() }
         return START_STICKY
+    }
+
+    /** 重发前台通知（同 ID 原地更新 —— 官方 NotificationManager 通道）。 */
+    private fun refreshNotification() {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(NOTIFICATION_ID, buildNotification())
     }
 
     override fun onDestroy() {
