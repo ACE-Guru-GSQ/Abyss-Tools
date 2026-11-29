@@ -612,3 +612,126 @@ object NetPolicyCommands {
         return "cmd netpolicy set uid-policy $uid " + if (reject) "1" else "0"
     }
 }
+
+// ── 性能域：device_config 后台缓存进程上限 ─────────────────────────────────
+
+/**
+ * device_config 官方 CLI 通道（Android 10+，`device_config put/get/delete`）。
+ * 为什么收窄到单一键：device_config 面向全系统参数，开放任意键直改等于
+ * 把系统调成黑盒 —— 本中心只认 activity_manager/max_cached_processes，
+ * 其余键一律就地拒绝（对齐白名单纪律）。
+ */
+object DeviceConfigCommands {
+
+    private const val NAMESPACE = "activity_manager"
+    private const val KEY_MAX_CACHED = "max_cached_processes"
+
+    /**
+     * 后台缓存进程上限取值域。诚实风险注记（UI 同步展示）：Google 服务
+     * 同步可能回写该键；Android 14 曾有极端值（如 0/超大值）破坏系统引导
+     * 的已知缺陷 —— 取值域保守封顶 [CACHED_MAX]，且永远提供 delete 回默认。
+     */
+    const val CACHED_MIN = 16
+    const val CACHED_MAX = 128
+    /** AOSP 默认（活动管理器 cached process 上限）。 */
+    const val CACHED_DEFAULT = 32
+
+    fun readMaxCachedProcesses(): String = "device_config get $NAMESPACE $KEY_MAX_CACHED"
+
+    fun setMaxCachedProcesses(value: Int): String {
+        require(value in CACHED_MIN..CACHED_MAX) {
+            "缓存进程上限须在 $CACHED_MIN-$CACHED_MAX（封顶防极端值）：$value"
+        }
+        return "device_config put $NAMESPACE $KEY_MAX_CACHED $value"
+    }
+
+    /** 删除覆写回系统默认（Google 同步回写时的「再删一次」同款通道）。 */
+    fun resetMaxCachedProcesses(): String = "device_config delete $NAMESPACE $KEY_MAX_CACHED"
+
+    /** 直接回显数值；空 / "null" / 报错文案 → null（绝不猜）。 */
+    fun parseMaxCachedProcesses(output: String): Int? = output.trim().toIntOrNull()
+}
+
+// ── 性能域：刷新率与性能预设 ───────────────────────────────────────────────
+
+/** 性能预设的单步：动作标题 + 命令 + 逆动作（逆 = null 表示诚实弃权）。 */
+data class PerformanceStep(val title: String, val command: String, val undo: SysAction?)
+
+object PerformanceCommands {
+
+    /** 刷新率合法域（写入值超出面板支持时系统自动夹取，对 60Hz 屏写 120 无害）。 */
+    const val REFRESH_MIN_HZ = 30
+    const val REFRESH_MAX_HZ = 240
+
+    fun setPeakRefreshRate(hz: Int): String {
+        require(hz in REFRESH_MIN_HZ..REFRESH_MAX_HZ) { "非法刷新率：$hz" }
+        return "settings put system peak_refresh_rate ${hz}.0"
+    }
+
+    fun setMinRefreshRate(hz: Int): String {
+        require(hz in REFRESH_MIN_HZ..REFRESH_MAX_HZ) { "非法刷新率：$hz" }
+        return "settings put system min_refresh_rate ${hz}.0"
+    }
+
+    fun readPeakRefreshRate(): String = "settings get system peak_refresh_rate"
+
+    fun readMinRefreshRate(): String = "settings get system min_refresh_rate"
+
+    /** 官方存储形态 "120.0"（浮点字符串）；"null" / 怪值 → null。 */
+    fun parseRefreshRate(output: String): Float? = output.trim().toFloatOrNull()
+
+    /** 峰值/下限一键写入（链式 && 原子语义：任一失败后续不执行）。 */
+    fun setRefreshRates(hz: Int): String {
+        require(hz in REFRESH_MIN_HZ..REFRESH_MAX_HZ) { "非法刷新率：$hz" }
+        return setPeakRefreshRate(hz) + " && " + setMinRefreshRate(hz)
+    }
+
+    /** 自适应 = 删除两键回系统默认（部分 ROM 该项由系统调度接管）。 */
+    fun resetRefreshRates(): String =
+        "settings delete system peak_refresh_rate && settings delete system min_refresh_rate"
+
+    /** 三档性能预设（一键组合，批量执行逐项如实报告 —— executeAll 语义）。 */
+    enum class Preset(val label: String, val hint: String) {
+        PERFORMANCE("性能", "关动画 · 刷新率拉满上限"),
+        BALANCED("均衡", "动画 1x · 刷新率与省电回系统默认"),
+        SAVER("省电", "动画 0.5x · 省电模式开"),
+    }
+
+    /**
+     * 预设展开为步骤清单。撤销语义诚实标注：
+     *  - 性能：逆 = 回均衡（动画 1.0 / 刷新率 delete）—— 已知逆动作；
+     *  - 均衡：自身就是「回默认」，逆动作不存在（null 弃权，日志如实展示）；
+     *  - 省电：逆 = 动画 1.0 + low_power 0。
+     */
+    fun presetSteps(preset: Preset): List<PerformanceStep> = when (preset) {
+        Preset.PERFORMANCE -> listOf(
+            PerformanceStep(
+                "预设·性能：动画速度 0x",
+                DisplayCommands.setAnimationScale(0f),
+                SysAction("动画速度恢复 1x", DisplayCommands.setAnimationScale(1f)),
+            ),
+            PerformanceStep(
+                "预设·性能：刷新率 ${REFRESH_MAX_HZ}Hz",
+                setRefreshRates(REFRESH_MAX_HZ),
+                SysAction("刷新率回系统默认", resetRefreshRates()),
+            ),
+        )
+        Preset.BALANCED -> listOf(
+            PerformanceStep("预设·均衡：动画速度 1x", DisplayCommands.setAnimationScale(1f), null),
+            PerformanceStep("预设·均衡：刷新率回系统默认", resetRefreshRates(), null),
+            PerformanceStep("预设·均衡：省电模式关", PowerCommands.setLowPower(false), null),
+        )
+        Preset.SAVER -> listOf(
+            PerformanceStep(
+                "预设·省电：动画速度 0.5x",
+                DisplayCommands.setAnimationScale(0.5f),
+                SysAction("动画速度恢复 1x", DisplayCommands.setAnimationScale(1f)),
+            ),
+            PerformanceStep(
+                "预设·省电：省电模式开",
+                PowerCommands.setLowPower(true),
+                SysAction("省电模式关", PowerCommands.setLowPower(false)),
+            ),
+        )
+    }
+}
