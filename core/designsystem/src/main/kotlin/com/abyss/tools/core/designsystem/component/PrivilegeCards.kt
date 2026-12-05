@@ -122,9 +122,14 @@ fun PrivilegeHeroCard(
             )
             HorizontalDivider(color = colors.secondary.copy(alpha = 0.18f))
             Row(modifier = Modifier.fillMaxWidth()) {
-                HeroParamRow("能力项", "${snapshot.capabilities.size} / ${Capability.entries.size}", colors)
-                HeroParamRow("距下一档", nextTierSummary(snapshot, colors), colors)
-                HeroParamRow("探测时间", formatProbeTime(snapshot.probedAtEpochMs), colors)
+                HeroParamRow(
+                    "能力项",
+                    "${snapshot.capabilities.size} / ${Capability.entries.size}",
+                    colors,
+                    Modifier.weight(1f),
+                )
+                HeroParamRow("距下一档", nextTierSummary(snapshot, colors), colors, Modifier.weight(1f))
+                HeroParamRow("探测时间", formatProbeTime(snapshot.probedAtEpochMs), colors, Modifier.weight(1f))
             }
         }
     }
@@ -303,8 +308,11 @@ private fun HeroParamRow(
     label: String,
     value: String,
     colors: PrivilegeCardTextColors,
+    modifier: Modifier = Modifier,
 ) {
-    Column(modifier = Modifier.weight(1f)) {
+    // 权重由调用方（Row 作用域）传入 —— 本函数体内没有 RowScope，
+    // 在这里直接写 Modifier.weight 会在编译期无法解析（CI 首轮实测）。
+    Column(modifier = modifier) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
