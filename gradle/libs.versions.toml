@@ -13,7 +13,7 @@ lifecycle = "2.8.7"
 core-ktx = "1.15.0"
 coroutines = "1.10.2"
 # serialization 1.9.0：以 Kotlin 2.1.21 构建，Kotlin 2.3.21 消费端完全兼容
-serialization = "1.9.0"
+serialization = "1.13.0"
 # Delta update —— VCDIFF 补丁的 LZMA(.xz) 二级压缩段解码(VcdiffDecoder,N-UPD-001)
 xz = "1.9"
 okhttp = "4.12.0"
