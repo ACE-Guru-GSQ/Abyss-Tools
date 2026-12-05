@@ -32,6 +32,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import sys
 from pathlib import Path
 
@@ -301,10 +302,23 @@ def self_test() -> int:
             print(f"[self-test] ✗ token {token!r} 期望 {expect} 实际 {got}")
     print("[self-test] ✓ token schema 校验项执行完毕")
 
+    # 场景级断言：坏登记表 + 零 .sh 资产，也必须产出 errors（不得被空跑吞掉）
+    with tempfile.TemporaryDirectory() as td:
+        tree = Path(td)
+        shell = tree / SHELL_RES
+        shell.mkdir(parents=True)
+        (shell / TEMPLATES_JSON).write_text("{ \"version\": 1, \"templates\": [ ,,, }", encoding="utf-8")
+        files, errs = check(tree)
+        if files or not errs:
+            failed += 1
+            print(f"[self-test] ✗ 坏登记表 + 无 .sh 资产：files={files} errors={errs}（应为 errors 非空）")
+        else:
+            print("[self-test] ✓ 坏登记表即使零 .sh 资产也产出 errors（空跑不得吞错）")
+
     if failed:
         print(f"[self-test] ✗ {failed} 例不符", file=sys.stderr)
         return 1
-    print("[self-test] ✓ 元字符 / 占位符规则全部符合预期")
+    print("[self-test] ✓ 元字符 / 占位符 / 空跑吞错规则全部符合预期")
     return 0
 
 
@@ -319,16 +333,31 @@ def main(argv: list[str]) -> int:
 
     root = Path(args.root).resolve() if args.root else ROOT_DEFAULT
     files, errors = check(root)
-    if not files:
-        print("[shell-templates] 无 Shell 模板资产（M2 起点：命令模板尚未资产化）"
-              " —— 门禁空跑通过，规则回归由 --self-test 覆盖")
-        return 0
+
+    # ① 错误优先于空跑：登记表 / shellcheck 的问题不得被「无 .sh 资产」吞掉。
+    #    旧实现先判 `not files` 再判 errors，于是「templates.json 坏掉但当期
+    #    还没落任何 .sh」会打印「空跑通过」并 exit 0 —— 登记表坏了也照样绿。
     if errors:
-        print(f"[shell-templates] ✗ {len(files)} 个 .sh / {len(errors)} 处违规：",
+        print(f"::error::[shell-templates] {len(errors)} 处违规（{len(files)} 个 .sh 资产）：",
               file=sys.stderr)
         for e in errors:
             print(f"  · {e}", file=sys.stderr)
         return 1
+
+    # ② 空跑态：显式打出解析到的资产根，区分「M2 尚未资产化」与「路径漂移」。
+    #    只打印不判红 —— 当前两处资产根确实都还不存在，硬判会立刻把主干弄红。
+    if not files:
+        roots = "；".join(
+            f"{base.as_posix()}（{'存在' if (root / base).exists() else '不存在'}）"
+            for base in (SHELL_RES, BOOTSTRAP)
+        )
+        print("[shell-templates] 无 Shell 模板资产（M2 起点：命令模板尚未资产化）"
+              " —— 门禁空跑通过，规则回归由 --self-test 覆盖")
+        print(f"[shell-templates] 空跑态资产根：{roots}")
+        print("::notice title=shell-templates::门禁处于空跑态；如已落资产，"
+              "请核对上述资产根是否漂移")
+        return 0
+
     print(f"[shell-templates] ✓ {len(files)} 个 .sh 模板：占位符 / 元字符 / 登记表 / shellcheck 全部通过")
     return 0
 
