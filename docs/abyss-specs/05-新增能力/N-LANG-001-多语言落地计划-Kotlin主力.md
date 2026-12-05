@@ -100,7 +100,7 @@
 | Shell 模板资产 | `tools/validate_shell_templates.py` | 占位符 schema（`{{[a-z][a-z0-9_]*}}`）+ 首行 `# tokens:` 声明一致 + 未转义 `; \| & \`` `$(` 拒绝 + `templates.json` 登记完整 + `shellcheck -s sh -S warning` 零告警；`--self-test` 9 例 |
 | Lua 策略包 | `tools/validate_lua.py` | 块关键字配对（`function/if/for/while/do/repeat…until`）+ 禁用库扫描（`os.execute/io.*/package.loadlib/debug/require/动态加载`）；字符串与注释按 Lua 词法跳过；`--self-test` 13 例 |
 | PR 新增文件红线 | `tools/pr_guard.py` **R5** | `app` / `core/*` / `feature/*` 的 `src/main/kotlin/` 源集内禁止新增 `.java/.cpp/.cc/.c/.h/.hpp/.lua/.sh` |
-| 本地 / CI 同源 | `tools/local_gate.sh --jvm` 第 `[6/6]` 步 + `.github/workflows/ci.yml` `manifests` 注释 | 三支门禁各先跑 `--self-test` 再跑实扫，杜绝「空跑通过 = 规则失灵」 |
+| 本地 / CI 同源 | `tools/local_gate.sh --jvm` 第 `[6/8]` 步 + `.github/workflows/ci.yml` `manifests` 注释 | 三支门禁各先跑 `--self-test` 再跑实扫，杜绝「空跑通过 = 规则失灵」 |
 
 **退出码语义**：`0` 通过 / `1` 违规 / `2` 运行环境或输入错误（找不到仓库根、git diff 失败等），fail-closed 不静默降级。
 
@@ -147,7 +147,7 @@
 | NDK / CMake 版本单独升降 | 触发 `AGENTS.md` 整组工具链红线 | 与 AGP 8.13.2 已验证组合一并钉死，变更走 ADR + 全量 CI |
 | 归档仓被顺手改动 | `N-ENG-009` 漂移审计红 | 归档仓只读，14 个 `archived` 仓零提交 |
 | 许可与 UGRL 冲突 | 分发合规风险 | `LICENSES.md` + SBOM 前置核对，未核对不引入第三方二进制 |
-| 门禁「空跑通过」被误当已校验 | 资产落地当天才发现规则失灵 | 三支门禁均内置 `--self-test`，并纳入 `local_gate.sh [6/6]` |
+| 门禁「空跑通过」被误当已校验 | 资产落地当天才发现规则失灵 | 三支门禁均内置 `--self-test`，并纳入 `local_gate.sh [6/8]` |
 
 **不做清单**：① 不改 `VtKernel.kt` / `BlueprintEngine.kt` / `PatchEngine.kt` / `ShizukuCommands.kt` 的纯 JVM 内核；② 不把 Compose / ViewModel 改 Java；③ 不用 Lua 写 UI 或替代 JSON 步骤链；④ 不为丰富语言升级 targetSdk；⑤ 不在 `core:*` / `plugin-sdk` 纯 JVM 模块放 C++；⑥ 不默认实现 `N-LANG-007` 三个条件触发项。
 
@@ -171,4 +171,4 @@
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1 | 2026-12-05 | 基于 abyss-tool 组织 20 仓 main 分支源码快照研究创建；对齐 `RM-002` Phase 1b–4 与 `RM-005` 版本台阶；明确 Kotlin 主力 + 四语言边界层 + 语言预算门禁。 |
-| 0.2 | 2026-12-05 | M2 门禁骨架落地：`tools/lang_budget.py`（含例外登记表）、`tools/validate_shell_templates.py`、`tools/validate_lua.py`、`pr_guard.py` R5、`local_gate.sh [6/6]`、`ci.yml` 注释同步；登记 `QA-008` 八组追溯；记录 D-1/D-2/D-3 偏差。 |
+| 0.2 | 2026-12-05 | M2 门禁骨架落地：`tools/lang_budget.py`（含例外登记表）、`tools/validate_shell_templates.py`、`tools/validate_lua.py`、`pr_guard.py` R5、`local_gate.sh [6/8]`、`ci.yml` 注释同步；登记 `QA-008` 八组追溯；记录 D-1/D-2/D-3 偏差。 |

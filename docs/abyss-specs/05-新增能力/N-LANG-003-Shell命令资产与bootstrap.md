@@ -65,7 +65,7 @@
 
 ## 7. 依赖与风险
 
-**依赖**：`SHL-002`、`SEC-003`、`SHL-005`、`N-TERM-002`、`LIN-001`、`tools/local_gate.sh [6/6]`。
+**依赖**：`SHL-002`、`SEC-003`、`SHL-005`、`N-TERM-002`、`LIN-001`、`tools/local_gate.sh [6/8]`。
 
 **风险**：
 
