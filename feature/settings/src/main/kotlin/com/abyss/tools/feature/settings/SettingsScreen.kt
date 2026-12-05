@@ -139,6 +139,22 @@ class SettingsRepository(context: Context) {
             prefs.edit().putFloat(KEY_GLASS_EDGE_GLOW, _glassEdgeGlow).apply()
         }
 
+    private var _glassEdgeLightEnabled by mutableStateOf(
+        prefs.getBoolean(KEY_GLASS_EDGE_LIGHT_ENABLED, true)
+    )
+
+    /**
+     * 边缘渐变光总开关（v0.11.12）：关闭后整条边缘光链下线 —— 栏顶 1px
+     * 三段式 rim、液滴 4d 流光、Highlight 描边同受一个闸门（经
+     * LocalGlassEdgeGlow = 0 下发），不再出现「滑杆归零光带还亮」。
+     */
+    var glassEdgeLightEnabled: Boolean
+        get() = _glassEdgeLightEnabled
+        set(value) {
+            _glassEdgeLightEnabled = value
+            prefs.edit().putBoolean(KEY_GLASS_EDGE_LIGHT_ENABLED, value).apply()
+        }
+
     private var _glassTintOpacity by androidx.compose.runtime.mutableFloatStateOf(
         prefs.getFloat(KEY_GLASS_TINT_OPACITY, 1f)
     )
@@ -317,6 +333,7 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_INTENSITY = "glass_intensity"
         const val KEY_GLASS_CHROMATIC = "glass_chromatic"
         const val KEY_GLASS_EDGE_GLOW = "glass_edge_glow"
+        const val KEY_GLASS_EDGE_LIGHT_ENABLED = "glass_edge_light_enabled"
         const val KEY_GLASS_TINT_OPACITY = "glass_tint_opacity"
         const val KEY_CHECK_ON_LAUNCH = "check_updates_on_launch"
         const val KEY_LAST_CHECK = "last_check_summary"
@@ -1205,6 +1222,30 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
 
             Spacer(Modifier.size(10.dp))
 
+            // v0.11.12：边缘渐变光总开关。此前只有一个 0~100% 光泽滑杆，
+            // 归零也只压 Highlight —— 栏顶 1px 光带与液滴 4d 流光仍常亮，
+            // 用户无从关闭"边缘渐变光"。现在开关是总闸、滑杆只调强弱。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "边缘渐变光",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "关闭后栏顶光带与液滴边缘流光一并隐藏",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.glassEdgeLightEnabled,
+                    onCheckedChange = { settings.glassEdgeLightEnabled = it },
+                )
+            }
+
+            Spacer(Modifier.size(6.dp))
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "边缘光泽",
@@ -1213,14 +1254,19 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
-                    text = "${(settings.glassEdgeGlow * 100).roundToInt()}%",
-                    tone = ChipTone.INFO,
+                    text = if (settings.glassEdgeLightEnabled) {
+                        "${(settings.glassEdgeGlow * 100).roundToInt()}%"
+                    } else {
+                        "已关闭"
+                    },
+                    tone = if (settings.glassEdgeLightEnabled) ChipTone.INFO else ChipTone.NEUTRAL,
                 )
             }
             Slider(
                 value = settings.glassEdgeGlow,
                 onValueChange = { settings.glassEdgeGlow = it },
                 valueRange = 0f..1f,
+                enabled = settings.glassEdgeLightEnabled,
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -28,6 +28,11 @@ import kotlin.math.sign
  *     —— 光带被甩向运动**反方向**，拉伸越大偏移与展宽越大；
  *  5. 返回**预乘 alpha**（Compose 合成器要求）。
  *
+ * 边缘光总闸（v0.11.12 · FEAT-042 FR-006）：调用方传入 `glow`（取自
+ * `LocalGlassEdgeGlow`）。0 → 本修饰符直接返回空 `Modifier`，连 draw 节点
+ * 都不建（关闭后静止零 invalidate）；(0,1] → 两档输出 alpha 同比缩放。
+ * 设置页「边缘渐变光」关掉时，栏顶 1px rim 与本层流光必须一起消失。
+ *
  * 双模式（FEAT-033）：[AbyssRimMode.FLOW] 为现状（速度驱动流光，参数
  * 逐字冻结）；[AbyssRimMode.CLEAR] 为清透玻璃档 —— 光带冻结中心、rim
  * 增益 1.45、四角镜面点光、相对侧（右下）轻暗边，**静止与运动下高光
@@ -55,16 +60,27 @@ fun Modifier.abyssLiquidRim(
     motion: AbyssLiquidMotion,
     mode: AbyssRimMode = AbyssRimMode.FLOW,
     rimColor: Color = Color.White,
-): Modifier =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        rimShader(motion, mode)
+    /**
+     * 边缘光总闸（v0.11.12 · FEAT-042 修订）：取自 `LocalGlassEdgeGlow`。
+     * 0 = 本修饰符退化为空 Modifier（连 draw 节点都不建，静止零 invalidate）；
+     * (0,1] = 按系数缩放两档光带的输出 alpha。设置页「边缘渐变光」关闭时
+     * 整条光带一并下线 —— 此前 Slider 归零只压 Highlight，栏顶光带与液滴
+     * 边缘流光仍常亮，"开关"名不副实。
+     */
+    glow: Float = 1f,
+): Modifier {
+    val alpha = glow.coerceIn(0f, 1f)
+    if (alpha <= 0f) return Modifier
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        rimShader(motion, mode, alpha)
     } else {
-        rimGradient(motion, mode, rimColor)
+        rimGradient(motion, mode, rimColor, alpha)
     }
+}
 
 /** AGSL 档：RuntimeShader 一次构建，每帧仅 uniform 更新（含 uEdgeMode）。 */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.rimShader(motion: AbyssLiquidMotion, mode: AbyssRimMode): Modifier =
+private fun Modifier.rimShader(motion: AbyssLiquidMotion, mode: AbyssRimMode, glow: Float): Modifier =
     drawWithCache {
         val shader = RuntimeShader(RIM_AGSL)
         onDrawBehind {
@@ -72,7 +88,8 @@ private fun Modifier.rimShader(motion: AbyssLiquidMotion, mode: AbyssRimMode): M
             shader.setFloatUniform("uStretch", motion.stretch.value)
             shader.setFloatUniform("uVelocity", motion.velocity.value)
             shader.setFloatUniform("uEdgeMode", if (mode == AbyssRimMode.CLEAR) 1f else 0f)
-            drawRect(brush = ShaderBrush(shader))
+            // glow 走 draw 参数而非 uniform：shader 只建一次，alpha 每次绘制取值
+            drawRect(brush = ShaderBrush(shader), alpha = glow)
         }
     }
 
@@ -81,6 +98,7 @@ private fun Modifier.rimGradient(
     motion: AbyssLiquidMotion,
     mode: AbyssRimMode,
     rimColor: Color,
+    glow: Float,
 ): Modifier =
     drawWithCache {
         val h = size.height
@@ -97,7 +115,12 @@ private fun Modifier.rimGradient(
                     1f to rimColor.copy(alpha = 0f),
                 )
                 // 上缘 1dp 亮线（左右渐隐由同一渐变罩承担）
-                drawRect(brush = fade, topLeft = Offset.Zero, size = Size(w, 1.dp.toPx()))
+                drawRect(
+                    brush = fade,
+                    topLeft = Offset.Zero,
+                    size = Size(w, 1.dp.toPx()),
+                    alpha = glow,
+                )
                 // 下缘暗边（相对侧轻暗）
                 val darkFade = Brush.horizontalGradient(
                     0f to Color.Black.copy(alpha = 0f),
@@ -109,6 +132,7 @@ private fun Modifier.rimGradient(
                     brush = darkFade,
                     topLeft = Offset(0f, h - 2.dp.toPx()),
                     size = Size(w, 2.dp.toPx()),
+                    alpha = glow,
                 )
             }
         } else {
@@ -125,7 +149,12 @@ private fun Modifier.rimGradient(
                     endX = bandWidth,
                 )
                 translate(left = bandCenter * w - bandWidth / 2f) {
-                    drawRect(brush = brush, topLeft = Offset.Zero, size = Size(bandWidth, h))
+                    drawRect(
+                        brush = brush,
+                        topLeft = Offset.Zero,
+                        size = Size(bandWidth, h),
+                        alpha = glow,
+                    )
                 }
             }
         }

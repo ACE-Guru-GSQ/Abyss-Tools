@@ -230,7 +230,7 @@ fun AbyssGlassSurface(
         }
     }
 
-    val surfaceBlock: DrawScope.() -> Unit = remember(style, palette, tintOpacity) {
+    val surfaceBlock: DrawScope.() -> Unit = remember(style, palette, tintOpacity, edgeGlow) {
         {
             val tint = style.solidTint
             if (tint != null) {
@@ -250,15 +250,18 @@ fun AbyssGlassSurface(
                         end = Offset(size.width, size.height),
                     ),
                 )
-                // 顶部 1px 三段式 rim：左暗-中亮-右暗（模拟顶部受光）
+                // 顶部 1px 三段式 rim：左暗-中亮-右暗（模拟顶部受光）。
+                // v0.11.12：这条光带此前不受任何开关约束（Slider 归零只压
+                // Highlight）—— 现在与 Highlight / 液滴边缘流光同受
+                // LocalGlassEdgeGlow 总闸控制，0 时整条不绘制。
                 val rimHeightPx = 1.dp.toPx()
                 val rimWidth = size.width
-                if (rimWidth > 0f) {
+                if (rimWidth > 0f && edgeGlow > 0f) {
                     drawRect(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
                                 palette.rimColor.copy(alpha = 0f),
-                                palette.rimColor,
+                                palette.rimColor.copy(alpha = palette.rimColor.alpha * edgeGlow),
                                 palette.rimColor.copy(alpha = 0f),
                             ),
                             startX = rimWidth * 0.1f,

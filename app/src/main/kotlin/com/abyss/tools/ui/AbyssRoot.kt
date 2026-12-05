@@ -386,7 +386,13 @@ fun AbyssRoot(
         LocalGlassLensEnabled provides lensEnabled,
         // FEAT-042 精调三参：色散 / 边缘光泽 / 膜浓度（设置页实时可调，重启保持）
         LocalGlassChromatic provides settings.glassChromatic,
-        LocalGlassEdgeGlow provides settings.glassEdgeGlow,
+        // v0.11.12：边缘渐变光总开关 = 0 才是真的关 —— 整栏 top rim、液滴
+        // 4d 流光与 Highlight 共用这一个系数（此前滑杆 0 仍见光带）。
+        LocalGlassEdgeGlow provides if (settings.glassEdgeLightEnabled) {
+            settings.glassEdgeGlow
+        } else {
+            0f
+        },
         LocalGlassTintOpacity provides settings.glassTintOpacity,
     ) {
         Box(

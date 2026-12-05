@@ -9,11 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -129,6 +130,9 @@ fun AbyssGlassBottomBar(
     val currentOnSelect by rememberUpdatedState(onSelect)
     val density = LocalDensity.current
     val palette = LocalAbyssGlassPalette.current
+    // v0.11.12：边缘光总闸（0 = 设置页「边缘渐变光」已关）—— 液滴 4d 与
+    // 整栏 top rim（Glass.kt surfaceBlock）共用同一系数，开关才名副其实。
+    val edgeGlow = LocalGlassEdgeGlow.current
     val barStyle = rememberBarStyle()
     val dropletStyle = rememberDropletStyle(indicatorStyle)
 
@@ -189,6 +193,9 @@ fun AbyssGlassBottomBar(
         ) {}
 
         // ② 图标副本源（供液滴透镜采样）
+        // v0.11.12：与 ③ 同构 —— 标签保留占位但 alpha=0。此前隐藏标签让
+        // 副本列高比可见层矮 18dp，透镜采到的图标比真身高 9dp，边缘折射
+        // 因此"咬"不到真实字形。
         Row(
             modifier = Modifier
                 .matchParentSize()
@@ -207,7 +214,8 @@ fun AbyssGlassBottomBar(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     modifier = Modifier.weight(1f),
-                    showLabel = false,
+                    showLabel = true,
+                    labelAlpha = 0f,
                 )
             }
         }
@@ -287,12 +295,18 @@ fun AbyssGlassBottomBar(
                     // 4c 放大的图标副本
                     Row(
                         modifier = Modifier
-                            .width(barWidthDp)
-                            .fillMaxHeight()
+                            // v0.11.12 修「图标偏下」：副本必须复刻 ③ 的整栏
+                            // 布局盒 —— required* 才能越过液滴 56dp 裁剪父的
+                            // 尺寸夹取（普通 width/height 会被压回 56dp，
+                            // 整列被压扁后图标中心再被居中到液滴中线 36dp，
+                            // 比真实图标中心 27dp 低 9dp）。
+                            .requiredWidth(barWidthDp)
+                            .requiredHeight(BarBodyHeight)
+                            .offset(y = (DropletHeight - BarBodyHeight) * 0.5f)
                             .graphicsLayer {
                                 translationX = -dropletX()
                             }
-                            .padding(horizontal = BarHorizontalPadding),
+                            .padding(horizontal = BarHorizontalPadding, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -300,7 +314,9 @@ fun AbyssGlassBottomBar(
                             NavGlyph(
                                 item = item,
                                 tint = MaterialTheme.colorScheme.primary,
-                                showLabel = false,
+                                // 标签占位、alpha=0：列高与 ③ 一致，图标 y 逐像素对齐
+                                showLabel = true,
+                                labelAlpha = 0f,
                                 iconScale = 1.18f,
                                 modifier = Modifier.width(slotWidthDp),
                             )
@@ -312,7 +328,12 @@ fun AbyssGlassBottomBar(
                     Box(
                         Modifier
                             .matchParentSize()
-                            .abyssLiquidRim(motion, mode = rimMode, rimColor = rimColor),
+                            .abyssLiquidRim(
+                                motion,
+                                mode = rimMode,
+                                rimColor = rimColor,
+                                glow = edgeGlow,
+                            ),
                     )
                 }
             }
@@ -327,6 +348,11 @@ private fun NavGlyph(
     modifier: Modifier = Modifier,
     showLabel: Boolean = true,
     iconScale: Float = 1f,
+    /**
+     * 标签透明度。0 = 保留排版占位但不可见 —— 4c / ② 需要与 ③ 完全同构的
+     * 列高才能让图标落在同一 y（隐藏标签会少掉 label 行高，图标整体偏下）。
+     */
+    labelAlpha: Float = 1f,
 ) {
     Column(
         modifier = modifier.padding(vertical = 6.dp),
@@ -356,7 +382,7 @@ private fun NavGlyph(
             Text(
                 text = item.label,
                 style = MaterialTheme.typography.labelMedium,
-                color = tint,
+                color = tint.copy(alpha = tint.alpha * labelAlpha),
             )
         }
     }
