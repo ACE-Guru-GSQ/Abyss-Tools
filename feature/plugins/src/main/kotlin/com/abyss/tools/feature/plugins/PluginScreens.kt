@@ -347,7 +347,7 @@ fun PluginHubScreen(
                                 val manifest = installedPlugins[index]
                                 Box(Modifier.fillMaxWidth().entranceStagger(2 + index)) {
                                     InstalledPluginRow(
-                                        name = manifest.name,
+                                        name = pluginDisplayName(manifest.id, manifest.name),
                                         id = manifest.id,
                                         localVersion = manifest.version,
                                         updatable = manifest.id in updatableIds,
@@ -495,7 +495,7 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = entry.name,
+                    text = pluginDisplayName(entry.id, entry.name),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -526,6 +526,8 @@ fun PluginDetailScreen(
     backdrop: Backdrop?,
     onBack: () -> Unit,
     onPluginsChanged: () -> Unit = {},
+    /** 已安装插件的「进入插件页面」动作（宿主路由到真实功能页）。 */
+    onEnterPlugin: (() -> Unit)? = null,
 ) {
     var indexState by remember { mutableStateOf<UiState<PluginIndex>>(UiState.Loading) }
     var retryKey by remember { mutableStateOf(0) }
@@ -569,6 +571,7 @@ fun PluginDetailScreen(
                     backdrop = backdrop,
                     onBack = onBack,
                     onPluginsChanged = onPluginsChanged,
+                    onEnterPlugin = onEnterPlugin,
                 )
             }
         }
@@ -614,14 +617,31 @@ private fun PluginDetailContent(
     backdrop: Backdrop?,
     onBack: () -> Unit,
     onPluginsChanged: () -> Unit,
+    onEnterPlugin: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     // ── 本机安装态（安装 / 卸载 / 补丁应用后重读）──────────────────────
     var localManifest by remember { mutableStateOf(installer.installedManifest(entry.id)) }
     val refreshLocal = {
         localManifest = installer.installedManifest(entry.id)
         onPluginsChanged()
+    }
+
+    // v0.11.22：安装后「进入插件页面」的两条路径 ——
+    //  1) 数据层插件 + 宿主内置页（如深渊守护）→ onEnterPlugin 路由；
+    //  2) 独立 APK 插件 → 从缓存 APK 解析包名后拉起插件自己的 Launcher。
+    val cachedApk = remember(localManifest) { installer.cachedApkFile(entry) }
+    val apkPackage = remember(cachedApk) {
+        cachedApk?.let {
+            runCatching {
+                context.packageManager.getPackageArchiveInfo(it.path, 0)?.packageName
+            }.getOrNull()
+        }
+    }
+    val pluginLaunchIntent = remember(apkPackage) {
+        apkPackage?.let { context.packageManager.getLaunchIntentForPackage(it) }
     }
 
     // ── 补丁通道 ─────────────────────────────────────────────────────
@@ -770,7 +790,7 @@ private fun PluginDetailContent(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        DetailBar(title = entry.name, onBack = onBack)
+        DetailBar(title = pluginDisplayName(entry.id, entry.name), onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -804,7 +824,7 @@ private fun PluginDetailContent(
                             Spacer(Modifier.size(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = entry.name,
+                                    text = pluginDisplayName(entry.id, entry.name),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                 )
@@ -887,26 +907,36 @@ private fun PluginDetailContent(
                             OutlinedButton(onClick = { uninstallConfirm = true }) { Text("卸载") }
                         }
 
+                        // v0.11.22：安装后直达插件页面（数据层 → 宿主内置页；
+                        // APK → 插件自己的 Launcher），不再只能回插件详情。
+                        if (onEnterPlugin != null) {
+                            Spacer(Modifier.size(10.dp))
+                            Button(
+                                onClick = onEnterPlugin,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("进入插件页面") }
+                        }
+                        if (pluginLaunchIntent != null) {
+                            Spacer(Modifier.size(6.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            pluginLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("打开插件应用") }
+                        }
+
                         // APK 本体卸载引导（v0.3.0）：独立 APK 插件经系统安装器
                         // 安装，需在系统侧卸载 —— 从缓存 APK 解析包名直达系统卸载页；
                         // 缓存已清时降级为系统应用设置列表
                         if (entry.apk != null) {
-                            val context = LocalContext.current
                             Spacer(Modifier.size(10.dp))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             Spacer(Modifier.size(10.dp))
-                            val cachedApk = remember(localManifest) {
-                                installer.cachedApkFile(entry)
-                            }
-                            val apkPackage = remember(cachedApk) {
-                                cachedApk?.let {
-                                    runCatching {
-                                        context.packageManager
-                                            .getPackageArchiveInfo(it.path, 0)
-                                            ?.packageName
-                                    }.getOrNull()
-                                }
-                            }
                             Text(
                                 text = "APK 本体卸载（系统安装器管理）：" +
                                     if (apkPackage != null) {
@@ -1035,7 +1065,7 @@ private fun PluginDetailContent(
     if (uninstallConfirm) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { uninstallConfirm = false },
-            title = { Text("卸载「${entry.name}」？") },
+            title = { Text("卸载「${pluginDisplayName(entry.id, entry.name)}」？") },
             text = {
                 Text(
                     "将移除本机安装登记（plugin.json）与插件数据目录（含补丁产物与备份）。" +
@@ -1427,7 +1457,8 @@ private fun legacyPermissionFromId(rawId: String): PluginPermission {
             label = "监听应用安装/卸载事件",
             risk = "中",
             group = PermissionGroup.APP_OBSERVE,
-            desc = "检测新安装/卸载的应用包名（用于病毒拦截插件的安装时扫描）。",
+            // keep-text: 权限审阅说明（授权引导类，需向用户解释安装监听用途）
+            desc = "检测新安装/卸载的应用包名（用于深渊守护插件的安装时扫描）。",
         )
         "package_query" -> PermissionRow(
             id = "package_query",
@@ -1700,7 +1731,7 @@ internal fun PermissionReviewDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("安装前审阅：${entry.name}") },
+        title = { Text("安装前审阅：${pluginDisplayName(entry.id, entry.name)}") },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2054,3 +2085,11 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
         }
     }
 }
+
+/**
+ * 插件展示名覆写（v0.11.22）：病毒拦截插件已更名「深渊守护」，但插件中心
+ * 索引由远端仓库聚合，name 字段仍是旧名 —— 宿主侧按 id 做一次展示名映射，
+ * 不改动通道数据契约（远端更新后自动一致）。
+ */
+private fun pluginDisplayName(pluginId: String, name: String): String =
+    if (pluginId == "abyss-plugin-virus-guard") "深渊守护" else name

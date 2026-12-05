@@ -38,7 +38,7 @@ object DiagnosticsLog {
         NETWORK("网络"),
         BACKUP_RESTORE("备份恢复"),
         CRASH("崩溃防护"),
-        VIRUS_SCAN("病毒拦截"),
+        VIRUS_SCAN("深渊守护"),
         PLUGIN_SESSION("插件会话"),
         GENERAL("通用"),
     }

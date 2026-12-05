@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.CrashGuard
 import com.abyss.tools.core.common.AbyssChannels
+import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
@@ -166,6 +167,71 @@ class SettingsRepository(context: Context) {
             _glassTintOpacity = value.coerceIn(0.1f, 1f)
             prefs.edit().putFloat(KEY_GLASS_TINT_OPACITY, _glassTintOpacity).apply()
         }
+
+    // ── v0.11.22 液态玻璃精调扩展：模糊 / 折射 / 色温 / 液滴放大 ────────
+
+    private var _glassBlurScale by androidx.compose.runtime.mutableFloatStateOf(
+        prefs.getFloat(KEY_GLASS_BLUR_SCALE, 1f)
+    )
+
+    /** 模糊强度系数（0.4 弱 ~ 1.6 强）：乘进 blur 半径。 */
+    var glassBlurScale: Float
+        get() = _glassBlurScale
+        set(value) {
+            _glassBlurScale = value.coerceIn(0.4f, 1.6f)
+            prefs.edit().putFloat(KEY_GLASS_BLUR_SCALE, _glassBlurScale).apply()
+        }
+
+    private var _glassLensScale by androidx.compose.runtime.mutableFloatStateOf(
+        prefs.getFloat(KEY_GLASS_LENS_SCALE, 1f)
+    )
+
+    /** 折射强度系数（0.4 弱 ~ 1.6 强）：乘进 lens 高度与位移。 */
+    var glassLensScale: Float
+        get() = _glassLensScale
+        set(value) {
+            _glassLensScale = value.coerceIn(0.4f, 1.6f)
+            prefs.edit().putFloat(KEY_GLASS_LENS_SCALE, _glassLensScale).apply()
+        }
+
+    private var _glassDropletMagnify by mutableStateOf(
+        prefs.getBoolean(KEY_GLASS_DROPLET_MAGNIFY, true)
+    )
+
+    /** 液滴放大图标开关：关闭后液滴只保留玻璃透镜与选中色薄膜。 */
+    var glassDropletMagnify: Boolean
+        get() = _glassDropletMagnify
+        set(value) {
+            _glassDropletMagnify = value
+            prefs.edit().putBoolean(KEY_GLASS_DROPLET_MAGNIFY, value).apply()
+        }
+
+    private var _glassEdgeTint by mutableStateOf(
+        com.abyss.tools.core.common.AbyssEdgeTint.from(
+            prefs.getString(KEY_GLASS_EDGE_TINT, null),
+        )
+    )
+
+    /** 边缘光色温档位（冷白 / 暖金 / 极光）。 */
+    var glassEdgeTint: com.abyss.tools.core.common.AbyssEdgeTint
+        get() = _glassEdgeTint
+        set(value) {
+            _glassEdgeTint = value
+            prefs.edit().putString(KEY_GLASS_EDGE_TINT, value.storageValue).apply()
+        }
+
+    /** 恢复液态玻璃全部精调项的默认值（不含指示器样式）。 */
+    fun resetGlassSettings() {
+        glassIntensity = 1f
+        glassChromatic = true
+        glassEdgeLightEnabled = true
+        glassEdgeGlow = 1f
+        glassTintOpacity = 1f
+        glassBlurScale = 1f
+        glassLensScale = 1f
+        glassDropletMagnify = true
+        glassEdgeTint = com.abyss.tools.core.common.AbyssEdgeTint.DEFAULT
+    }
 
     private var _checkOnLaunch by mutableStateOf(prefs.getBoolean(KEY_CHECK_ON_LAUNCH, false))
 
@@ -335,6 +401,10 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_EDGE_GLOW = "glass_edge_glow"
         const val KEY_GLASS_EDGE_LIGHT_ENABLED = "glass_edge_light_enabled"
         const val KEY_GLASS_TINT_OPACITY = "glass_tint_opacity"
+        const val KEY_GLASS_BLUR_SCALE = "glass_blur_scale"
+        const val KEY_GLASS_LENS_SCALE = "glass_lens_scale"
+        const val KEY_GLASS_DROPLET_MAGNIFY = "glass_droplet_magnify"
+        const val KEY_GLASS_EDGE_TINT = "glass_edge_tint"
         const val KEY_CHECK_ON_LAUNCH = "check_updates_on_launch"
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
@@ -1204,6 +1274,53 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 valueRange = 0.4f..1.6f,
             )
 
+            // ── v0.11.22：模糊 / 折射拆开调，不再绑在同一个强度滑杆上 ──
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "模糊强度",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusChip(
+                    text = "${(settings.glassBlurScale * 100).roundToInt()}%",
+                    tone = ChipTone.INFO,
+                )
+            }
+            Slider(
+                value = settings.glassBlurScale,
+                onValueChange = { settings.glassBlurScale = it },
+                valueRange = 0.4f..1.6f,
+            )
+            Text(
+                text = "只影响磨砂半径，0.4 弱 ~ 1.6 强",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "折射强度",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusChip(
+                    text = "${(settings.glassLensScale * 100).roundToInt()}%",
+                    tone = ChipTone.INFO,
+                )
+            }
+            Slider(
+                value = settings.glassLensScale,
+                onValueChange = { settings.glassLensScale = it },
+                valueRange = 0.4f..1.6f,
+            )
+            Text(
+                text = "只影响边缘透镜折射，0.4 弱 ~ 1.6 强",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             // ── FEAT-042 液态玻璃精调三参：色散 / 边缘光泽 / 膜浓度 ──
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
@@ -1242,6 +1359,33 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     checked = settings.glassEdgeLightEnabled,
                     onCheckedChange = { settings.glassEdgeLightEnabled = it },
                 )
+            }
+
+            Spacer(Modifier.size(6.dp))
+
+            Text(
+                text = "边缘光色温",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.size(6.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                AbyssEdgeTint.entries.forEachIndexed { index, tint ->
+                    SegmentedButton(
+                        selected = settings.glassEdgeTint == tint,
+                        onClick = { settings.glassEdgeTint = tint },
+                        shape = SegmentedButtonDefaults.itemShape(index, AbyssEdgeTint.entries.size),
+                        label = {
+                            Text(
+                                when (tint) {
+                                    AbyssEdgeTint.COLD -> "冷白"
+                                    AbyssEdgeTint.WARM -> "暖金"
+                                    AbyssEdgeTint.AURORA -> "极光"
+                                },
+                            )
+                        },
+                    )
+                }
             }
 
             Spacer(Modifier.size(6.dp))
@@ -1286,6 +1430,29 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 onValueChange = { settings.glassTintOpacity = it },
                 valueRange = 0.1f..1f,
             )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "液滴放大图标",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "关闭后液滴只保留玻璃透镜",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.glassDropletMagnify,
+                    onCheckedChange = { settings.glassDropletMagnify = it },
+                )
+            }
+
+            TextButton(onClick = { settings.resetGlassSettings() }) {
+                Text("恢复玻璃默认值")
+            }
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 

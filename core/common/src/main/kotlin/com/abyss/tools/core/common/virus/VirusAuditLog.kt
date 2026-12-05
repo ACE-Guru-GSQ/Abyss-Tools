@@ -7,7 +7,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
- * 病毒拦截审计日志（N-VIR-006 FR-002/003/005）。
+ * 深渊守护审计日志（N-VIR-006 FR-002/003/005）。
  *
  * 纪律：
  *  - 每次判定与处置（扫描命中 / 拦截 / 用户放行 / 自动放行 / 加白名单）都留痕。
@@ -100,7 +100,7 @@ object VirusAuditLog {
     fun exportTo(dest: File, maskSha: Boolean = true): File? = runCatching {
         dest.parentFile?.mkdirs()
         dest.bufferedWriter().use { w ->
-            w.write("# Abyss Tools 病毒拦截审计日志\n")
+            w.write("# Abyss Tools 深渊守护审计日志\n")
             w.write("# 导出时间：${FMT.get().format(Date())}\n")
             w.write("# 本日志仅记录在本地，未随云查询外传\n")
             w.write("# 操作者：S=SYSTEM P=PIPELINE U=USER\n\n")

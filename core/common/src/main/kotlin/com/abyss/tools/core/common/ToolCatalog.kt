@@ -116,6 +116,9 @@ object ToolCatalog {
     const val ID_SYS_CONTROL = "system-control"
     const val ID_WIDGET_STUDIO = "widget-studio"
 
+    /** 病毒拦截插件（abyss-plugin-virus-guard）的稳定 id。 */
+    const val ID_VIRUS_GUARD = "virus-guard"
+
     /** 深渊护盾（病毒拦截 / 锁机自救：音量键快捷触发 + 应急处置 + 自保护）。 */
     const val ID_ABYSS_GUARD = "abyss-guard"
 
@@ -234,12 +237,12 @@ object ToolCatalog {
             ),
         ),
         ToolDef(
-            id = "virus-guard",
-            title = "病毒拦截",
+            id = ID_VIRUS_GUARD,
+            title = "深渊守护",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.PLUGIN,
             pluginId = "abyss-plugin-virus-guard",
-            iconKey = "bug_report",
+            iconKey = "shield",
             access = ToolAccess(
                 required = setOf(SH, INST, OBS),
                 modes = listOf(

@@ -142,6 +142,8 @@ fun ToolScreen(
     onOpenCapability: (Capability) -> Unit = {},
     onEnterUngated: (() -> Unit)? = null,
     installedPluginIds: Set<String>? = null,
+    /** 已安装插件的「进入插件页面」动作（宿主按 pluginId 路由到真实功能页）。 */
+    onEnterPlugin: (() -> Unit)? = null,
 ) {
     val tool = ToolCatalog.byId(toolId)
     val gated = tool != null && snapshot != null && !snapshot.allows(tool.access.required)
@@ -248,6 +250,8 @@ fun ToolScreen(
                             onOpenPlugin = onOpenPlugin,
                             baseMissing = baseMissing &&
                                 (tool.pluginId == PluginBroker.LINUX_BASE_PLUGIN_ID || tool.pluginId in PluginBroker.LINUX_DEPENDENT_PLUGIN_IDS),
+                            installed = tool.pluginId != null && installedPluginIds?.contains(tool.pluginId) == true,
+                            onEnterPlugin = onEnterPlugin,
                         )
                     }
                 }
@@ -293,6 +297,8 @@ private fun PluginCarrierCard(
     pluginId: String,
     onOpenPlugin: (String) -> Unit,
     baseMissing: Boolean = false,
+    installed: Boolean = false,
+    onEnterPlugin: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -315,14 +321,27 @@ private fun PluginCarrierCard(
             color = if (baseMissing) ChipTone.WARN.content else MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(10.dp))
-        Button(onClick = { onOpenPlugin(if (baseMissing) PluginBroker.LINUX_BASE_PLUGIN_ID else pluginId) }) {
-            Text(
-                when {
-                    baseMissing -> "安装 Linux 运行环境"
-                    pluginId.isBlank() -> "前往插件中心"
-                    else -> "查看插件 · $pluginId"
-                },
-            )
+        if (installed && onEnterPlugin != null) {
+            Button(onClick = onEnterPlugin, modifier = Modifier.fillMaxWidth()) {
+                Text("进入插件页面")
+            }
+            Spacer(Modifier.size(6.dp))
+            OutlinedButton(
+                onClick = { onOpenPlugin(if (baseMissing) PluginBroker.LINUX_BASE_PLUGIN_ID else pluginId) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("查看插件详情")
+            }
+        } else {
+            Button(onClick = { onOpenPlugin(if (baseMissing) PluginBroker.LINUX_BASE_PLUGIN_ID else pluginId) }) {
+                Text(
+                    when {
+                        baseMissing -> "安装 Linux 运行环境"
+                        pluginId.isBlank() -> "前往插件中心"
+                        else -> "查看插件 · $pluginId"
+                    },
+                )
+            }
         }
     }
 }

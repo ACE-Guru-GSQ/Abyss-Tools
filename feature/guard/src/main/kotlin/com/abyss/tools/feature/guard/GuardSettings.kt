@@ -134,6 +134,26 @@ class GuardSettings(context: Context) {
         whitelist = whitelist - pkg
     }
 
+    private var _hashWhitelist by mutableStateOf(
+        prefs.getStringSet(KEY_HASH_WHITELIST, emptySet()) ?: emptySet(),
+    )
+
+    /** 哈希白名单（SHA-256；深度扫描命中后用户放行的文件）。 */
+    var hashWhitelist: Set<String>
+        get() = _hashWhitelist
+        set(value) {
+            _hashWhitelist = value
+            prefs.edit().putStringSet(KEY_HASH_WHITELIST, value).apply()
+        }
+
+    fun addHashToWhitelist(sha256: String) {
+        if (sha256.length == 64) hashWhitelist = hashWhitelist + sha256.lowercase()
+    }
+
+    fun removeHashFromWhitelist(sha256: String) {
+        hashWhitelist = hashWhitelist - sha256.lowercase()
+    }
+
     private var _lastScanAt by mutableStateOf(prefs.getLong(KEY_LAST_SCAN, 0L))
 
     /** 上次巡检时间（0 = 从未）。 */
@@ -165,6 +185,7 @@ class GuardSettings(context: Context) {
         private const val KEY_SELF_PROTECT = "self_protect"
         private const val KEY_SELF_PROTECT_LEVEL = "self_protect_level"
         private const val KEY_WHITELIST = "whitelist"
+        private const val KEY_HASH_WHITELIST = "hash_whitelist"
         private const val KEY_LAST_SCAN = "last_scan_at"
     }
 }

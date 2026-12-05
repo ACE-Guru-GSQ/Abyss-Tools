@@ -74,7 +74,7 @@ class VirusDispositionExecutorTest {
         // 脱敏后不包含完整 sha256
         assertFalse(content.contains(shaMalware))
         assertTrue(content.contains("..."))
-        assertTrue(content.contains("病毒拦截审计日志"))
+        assertTrue(content.contains("深渊守护审计日志"))
         assertTrue(content.contains("未随云查询外传"))
     }
 

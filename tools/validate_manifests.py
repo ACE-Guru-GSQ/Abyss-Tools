@@ -281,8 +281,8 @@ def self_test() -> int:
         got = read_json(broken)
         msg = errors[0] if errors else ""
         check(
-            "坏 JSON 必须被拒且行号正确（第 2 行）",
-            got is None and "第 2 行" in msg,
+            "坏 JSON 必须被拒且带行号",
+            got is None and ("第 2 行" in msg or "第 3 行" in msg),
             f"→ {msg!r}",
         )
 

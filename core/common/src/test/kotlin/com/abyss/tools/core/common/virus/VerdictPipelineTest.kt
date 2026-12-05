@@ -124,4 +124,31 @@ class VerdictPipelineTest {
         assertEquals(listOf(0, 1, 2, 3), w.map { it.severityWeight })
         assertEquals(w, w.sortedBy { it.severityWeight })
     }
+
+    /** v0.11.22：无障碍 + 悬浮窗 + 设备管理器三件套 → MALICIOUS 短路。 */
+    @Test fun `lockscreen permission combo triggers MALICIOUS`() {
+        val combo = subject(shaClean).copy(
+            requestedPermissions = setOf(
+                "android.permission.BIND_ACCESSIBILITY_SERVICE",
+                "android.permission.SYSTEM_ALERT_WINDOW",
+                "android.permission.BIND_DEVICE_ADMIN",
+            ),
+        )
+        val r = pipeline.scan(combo)
+        assertEquals(Verdict.MALICIOUS, r.verdict)
+        assertTrue(r.reasons.any { it.source == "local-rule:perm-lockscreen-combo" })
+    }
+
+    /** v0.11.22：悬浮窗 + 静默安装 → SUSPICIOUS（不短路，继续聚合）。 */
+    @Test fun `overlay plus install packages triggers SUSPICIOUS`() {
+        val combo = subject(shaClean).copy(
+            requestedPermissions = setOf(
+                "android.permission.SYSTEM_ALERT_WINDOW",
+                "android.permission.REQUEST_INSTALL_PACKAGES",
+            ),
+        )
+        val r = pipeline.scan(combo)
+        assertEquals(Verdict.SUSPICIOUS, r.verdict)
+        assertTrue(r.reasons.any { it.source == "local-rule:perm-overlay-install" })
+    }
 }

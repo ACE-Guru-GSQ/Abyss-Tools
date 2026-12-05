@@ -44,10 +44,14 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
+import com.abyss.tools.core.designsystem.glass.LocalGlassBlurScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassChromatic
+import com.abyss.tools.core.designsystem.glass.LocalGlassDropletMagnify
 import com.abyss.tools.core.designsystem.glass.LocalGlassEdgeGlow
+import com.abyss.tools.core.designsystem.glass.LocalGlassEdgeTint
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
+import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
@@ -395,6 +399,11 @@ fun AbyssRoot(
             0f
         },
         LocalGlassTintOpacity provides settings.glassTintOpacity,
+        // v0.11.22：液态玻璃精调扩展（模糊 / 折射 / 液滴放大 / 色温）
+        LocalGlassBlurScale provides settings.glassBlurScale,
+        LocalGlassLensScale provides settings.glassLensScale,
+        LocalGlassDropletMagnify provides settings.glassDropletMagnify,
+        LocalGlassEdgeTint provides settings.glassEdgeTint,
     ) {
         Box(
             modifier = Modifier
@@ -508,6 +517,12 @@ fun AbyssRoot(
                                 backdrop = null,
                                 onBack = { backStack.pop() },
                                 onPluginsChanged = bumpPluginState,
+                                // v0.11.22：安装后可直达内置守护页（深渊守护插件）
+                                onEnterPlugin = if (screen.pluginId == "abyss-plugin-virus-guard") {
+                                    { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                                } else {
+                                    null
+                                },
                             )
 
                             is Screen.AppManagerDetail -> AppDetailScreen(
@@ -746,6 +761,30 @@ fun AbyssRoot(
                                     onBack = { backStack.pop() },
                                 )
 
+                                // v0.11.22：病毒拦截插件（已更名「深渊守护」）安装后
+                                // 直接进入内置守护页；未安装则保留插件承载说明页。
+                                ToolCatalog.ID_VIRUS_GUARD -> {
+                                    if ("abyss-plugin-virus-guard" in installedPluginIds) {
+                                        GuardScreen(
+                                            gateway = registry.shellGateway,
+                                            shizukuStatus = shizukuStatus,
+                                            settings = registry.guardSettings,
+                                            onRequestShizukuPermission = onRequestShizukuPermission,
+                                            onOpenShizuku = onOpenShizuku,
+                                            onBack = { backStack.pop() },
+                                        )
+                                    } else {
+                                        ToolScreen(
+                                            toolId = screen.toolId,
+                                            onOpenPlugin = { pluginId ->
+                                                backStack.push(Screen.PluginDetail(pluginId))
+                                            },
+                                            onBack = { backStack.pop() },
+                                            installedPluginIds = installedPluginIds,
+                                        )
+                                    }
+                                }
+
                                 // ── SHL-008（v0.11.14）：Provider 能力探测（只读诊断）──
                                 ToolCatalog.ID_PROVIDER_PROBE -> ProviderProbeScreen(
                                     shizukuStatus = shizukuStatus,
@@ -767,6 +806,11 @@ fun AbyssRoot(
                                         },
                                         onBack = { backStack.pop() },
                                         installedPluginIds = installedPluginIds,
+                                        onEnterPlugin = if (screen.toolId == ToolCatalog.ID_VIRUS_GUARD) {
+                                            { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                                        } else {
+                                            null
+                                        },
                                     )
                                 }
                             }

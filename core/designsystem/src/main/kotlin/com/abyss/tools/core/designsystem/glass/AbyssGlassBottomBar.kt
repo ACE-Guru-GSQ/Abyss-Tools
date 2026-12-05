@@ -1,6 +1,7 @@
 package com.abyss.tools.core.designsystem.glass
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,6 +42,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -133,6 +136,9 @@ fun AbyssGlassBottomBar(
     // v0.11.12：边缘光总闸（0 = 设置页「边缘渐变光」已关）—— 液滴 4d 与
     // 整栏 top rim（Glass.kt surfaceBlock）共用同一系数，开关才名副其实。
     val edgeGlow = LocalGlassEdgeGlow.current
+    val magnify = LocalGlassDropletMagnify.current
+    val edgeTint = LocalGlassEdgeTint.current
+    val edgeColor = resolveEdgeColor(palette, edgeTint)
     val barStyle = rememberBarStyle()
     val dropletStyle = rememberDropletStyle(indicatorStyle)
 
@@ -144,8 +150,12 @@ fun AbyssGlassBottomBar(
     }
     val indicatorPressGain = if (indicatorStyle == AbyssIndicatorStyle.FROSTED) 0.08f else 0.04f
     val rimMode = if (indicatorStyle == AbyssIndicatorStyle.CLEAR) AbyssRimMode.CLEAR else AbyssRimMode.FLOW
-    // FROSTED 档保持 Color.White（现状逐字不变）；CLEAR 渐变降级档亮线用 palette.rimColor
-    val rimColor = if (indicatorStyle == AbyssIndicatorStyle.CLEAR) palette.rimColor else Color.White
+    // v0.11.22：色温档位对流光生效；FROSTED + 冷白保持原 Color.White 观感零回归。
+    val rimColor = if (indicatorStyle == AbyssIndicatorStyle.FROSTED && edgeTint == AbyssEdgeTint.COLD) {
+        Color.White
+    } else {
+        edgeColor
+    }
 
     var barWidthPx by remember { mutableIntStateOf(0) }
     val count = items.size.coerceAtLeast(1)
@@ -158,7 +168,6 @@ fun AbyssGlassBottomBar(
     }
     val stridePx = slotWidthPx + spacingPx
     val slotWidthDp = with(density) { slotWidthPx.toDp() }
-    val barWidthDp = with(density) { barWidthPx.toDp() }
     val dropletX: () -> Float = { padPx + motion.visualIndex.value * stridePx }
 
     Box(
@@ -292,34 +301,43 @@ fun AbyssGlassBottomBar(
                             .background(MaterialTheme.colorScheme.primary, CircleShape),
                     )
 
-                    // 4c 放大的图标副本
-                    Row(
-                        modifier = Modifier
-                            // v0.11.12 修「图标偏下」：副本必须复刻 ③ 的整栏
-                            // 布局盒 —— required* 才能越过液滴 56dp 裁剪父的
-                            // 尺寸夹取（普通 width/height 会被压回 56dp，
-                            // 整列被压扁后图标中心再被居中到液滴中线 36dp，
-                            // 比真实图标中心 27dp 低 9dp）。
-                            .requiredWidth(barWidthDp)
-                            .requiredHeight(BarBodyHeight)
-                            .offset(y = (DropletHeight - BarBodyHeight) * 0.5f)
-                            .graphicsLayer {
-                                translationX = -dropletX()
+                    // 4c 放大的图标副本（v0.11.22 重写：逐项绝对定位）
+                    // 旧实现用「整栏 Row + translationX = -dropletX」做位移，液滴
+                    // 的 x 与图标槽位各自推导，任何一边的 padding / requiredWidth
+                    // 口径不一致都会让液滴里显示相邻 tab 的图标（实测滑到仪表盘
+                    // 出现插件图标、滑到插件出现设置图标）。现在每个图标直接按
+                    // 「自身槽位 - 液滴位置」绝对定位，映射关系只剩一条公式。
+                    if (magnify) {
+                        Box(Modifier.matchParentSize()) {
+                            items.forEachIndexed { index, item ->
+                                Box(
+                                    modifier = Modifier
+                                        .offset {
+                                            IntOffset(
+                                                (padPx + index * stridePx - dropletX()).roundToInt(),
+                                                0,
+                                            )
+                                        }
+                                        .offset(y = (DropletHeight - BarBodyHeight) * 0.5f)
+                                        .requiredWidth(slotWidthDp)
+                                        .requiredHeight(BarBodyHeight)
+                                        .graphicsLayer {
+                                            val distance = abs(motion.visualIndex.value - index)
+                                            alpha = ((0.62f - distance) / 0.34f).coerceIn(0f, 1f)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    NavGlyph(
+                                        item = item,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        // 标签占位、alpha=0：列高与 ③ 一致，图标 y 逐像素对齐
+                                        showLabel = true,
+                                        labelAlpha = 0f,
+                                        iconScale = 1.18f,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                             }
-                            .padding(horizontal = BarHorizontalPadding, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        items.forEach { item ->
-                            NavGlyph(
-                                item = item,
-                                tint = MaterialTheme.colorScheme.primary,
-                                // 标签占位、alpha=0：列高与 ③ 一致，图标 y 逐像素对齐
-                                showLabel = true,
-                                labelAlpha = 0f,
-                                iconScale = 1.18f,
-                                modifier = Modifier.width(slotWidthDp),
-                            )
                         }
                     }
 
@@ -335,6 +353,29 @@ fun AbyssGlassBottomBar(
                                 glow = edgeGlow,
                             ),
                     )
+
+                    // 4e 液滴轮廓渐变描边（v0.11.22）：与整栏 ① 的边缘渐变高光
+                    // 同一色温、同一总闸；关闭时整条不绘制。
+                    if (edgeGlow > 0f) {
+                        val dropletBorder = remember(edgeColor) {
+                            Brush.sweepGradient(
+                                0f to edgeColor.copy(alpha = 0f),
+                                0.08f to edgeColor.copy(alpha = edgeColor.alpha * 0.9f),
+                                0.22f to edgeColor.copy(alpha = 0f),
+                                0.5f to edgeColor.copy(alpha = edgeColor.alpha * 0.5f),
+                                0.78f to edgeColor.copy(alpha = 0f),
+                                0.92f to edgeColor.copy(alpha = edgeColor.alpha * 0.9f),
+                                1f to edgeColor.copy(alpha = 0f),
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .clip(CircleShape)
+                                .border(1.dp, dropletBorder, CircleShape)
+                                .graphicsLayer { alpha = edgeGlow },
+                        )
+                    }
                 }
             }
         }

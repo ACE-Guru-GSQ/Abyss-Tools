@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,6 +37,7 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
+import com.abyss.tools.core.common.AbyssEdgeTint
 
 /**
  * ═══════════════════════════════════════════════════════════════════
@@ -86,6 +89,27 @@ val LocalGlassEdgeGlow = compositionLocalOf { 1f }
  * 不影响模糊/折射/描边。液滴等 solidTint 件不受此系数影响。
  */
 val LocalGlassTintOpacity = compositionLocalOf { 1f }
+
+/**
+ * 模糊强度系数（v0.11.22 液态玻璃精调）：乘进 [AbyssGlassStyle.blurRadius]，
+ * 0.4 = 极简磨砂，1.6 = 浓雾面。与 [LocalGlassIntensity] 相乘后统一夹取。
+ */
+val LocalGlassBlurScale = compositionLocalOf { 1f }
+
+/**
+ * 折射强度系数（v0.11.22 液态玻璃精调）：乘进 lens 的 refractionHeight /
+ * refractionAmount，0.4 = 轻微折射，1.6 = 强透镜。只影响边缘带折射，不影响模糊。
+ */
+val LocalGlassLensScale = compositionLocalOf { 1f }
+
+/**
+ * 液滴放大图标开关（v0.11.22）：false 时液滴内不再绘制 1.18× 的放大图标，
+ * 只保留玻璃透镜与选中色薄膜（更接近纯 iOS 液滴的观感）。
+ */
+val LocalGlassDropletMagnify = compositionLocalOf { true }
+
+/** 边缘光色温档位（v0.11.22）：冷白 / 暖金 / 极光。 */
+val LocalGlassEdgeTint = compositionLocalOf { AbyssEdgeTint.COLD }
 
 /**
  * 玻璃嵌套深度（v0.7.4）：玻璃件组合树内的层级，根为 0。
@@ -152,12 +176,16 @@ fun AbyssGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val intensity = LocalGlassIntensity.current
+    val blurScale = LocalGlassBlurScale.current
+    val lensScale = LocalGlassLensScale.current
     val nestingDepth = LocalGlassNestingDepth.current
     val lensEnabled = LocalGlassLensEnabled.current
     val chromatic = LocalGlassChromatic.current
     val edgeGlow = LocalGlassEdgeGlow.current
     val tintOpacity = LocalGlassTintOpacity.current
+    val edgeTint = LocalGlassEdgeTint.current
     val palette = LocalAbyssGlassPalette.current
+    val edgeColor = resolveEdgeColor(palette, edgeTint)
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH
     val hasLiveSource = backdrop != null && canSampleLive
@@ -181,7 +209,9 @@ fun AbyssGlassSurface(
 
     val shapeBlock = remember(shape) { { shape } }
 
-    val effectsBlock: BackdropEffectScope.() -> Unit = remember(style, intensity, lensEnabled, chromatic) {
+    val effectsBlock: BackdropEffectScope.() -> Unit = remember(
+        style, intensity, blurScale, lensScale, lensEnabled, chromatic,
+    ) {
         {
             // OEM RenderEffect/AGSL 差异防御：单项失败降级为无该效果，
             // 组合树与进程存活优先（runCatching 单项守卫）。
@@ -191,13 +221,13 @@ fun AbyssGlassSurface(
             // FEAT-042：色散与件级开关取与（件级 CLEAR/FROSTED 自定义优先保留）。
             if (style.blurEnabled) {
                 runCatching { vibrancy() }
-                runCatching { blur((style.blurRadius * intensity).toPx()) }
+                runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }
             }
             if (style.lensHeight > 0.dp && lensEnabled) {
                 runCatching {
                     lens(
-                        refractionHeight = (style.lensHeight * intensity).toPx(),
-                        refractionAmount = (style.lensAmount * intensity).toPx(),
+                        refractionHeight = (style.lensHeight * intensity * lensScale).toPx(),
+                        refractionAmount = (style.lensAmount * intensity * lensScale).toPx(),
                         chromaticAberration = style.chromaticAberration && chromatic,
                     )
                 }
@@ -205,14 +235,14 @@ fun AbyssGlassSurface(
         }
     }
 
-    val highlightBlock = remember(style, palette, edgeGlow) {
+    val highlightBlock = remember(style, palette, edgeGlow, edgeColor) {
         {
             Highlight(
                 width = 0.8.dp,
                 blurRadius = 1.2.dp,
                 alpha = (style.edgeAlpha * edgeGlow).coerceIn(0f, 1f),
                 style = HighlightStyle.Plain(
-                    color = palette.rimColor,
+                    color = edgeColor,
                     blendMode = palette.highlightBlendMode,
                 ),
             )
@@ -230,7 +260,9 @@ fun AbyssGlassSurface(
         }
     }
 
-    val surfaceBlock: DrawScope.() -> Unit = remember(style, palette, tintOpacity, edgeGlow) {
+    val surfaceBlock: DrawScope.() -> Unit = remember(
+        style, palette, tintOpacity, edgeGlow, edgeColor,
+    ) {
         {
             val tint = style.solidTint
             if (tint != null) {
@@ -260,14 +292,36 @@ fun AbyssGlassSurface(
                     drawRect(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
-                                palette.rimColor.copy(alpha = 0f),
-                                palette.rimColor.copy(alpha = palette.rimColor.alpha * edgeGlow),
-                                palette.rimColor.copy(alpha = 0f),
+                                edgeColor.copy(alpha = 0f),
+                                edgeColor.copy(alpha = edgeColor.alpha * edgeGlow),
+                                edgeColor.copy(alpha = 0f),
                             ),
                             startX = rimWidth * 0.1f,
                             endX = rimWidth * 0.9f,
                         ),
                         size = Size(rimWidth, rimHeightPx),
+                    )
+                    // v0.11.22：真正的「边缘渐变高光」—— 沿胶囊轮廓扫一圈
+                    // 渐变描边（左上与右下各一段受光，中间渐隐），让开关
+                    // 关闭时整条渐变边光与 1px 顶 rim 一起消失。
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    val borderBrush = Brush.sweepGradient(
+                        0f to edgeColor.copy(alpha = 0f),
+                        0.06f to edgeColor.copy(alpha = edgeColor.alpha * 0.85f),
+                        0.16f to edgeColor.copy(alpha = 0f),
+                        0.42f to edgeColor.copy(alpha = 0f),
+                        0.50f to edgeColor.copy(alpha = edgeColor.alpha * 0.55f),
+                        0.58f to edgeColor.copy(alpha = 0f),
+                        0.84f to edgeColor.copy(alpha = 0f),
+                        0.94f to edgeColor.copy(alpha = edgeColor.alpha * 0.85f),
+                        1f to edgeColor.copy(alpha = 0f),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    )
+                    drawOutline(
+                        outline = outline,
+                        brush = borderBrush,
+                        style = Stroke(width = 1.4.dp.toPx()),
+                        alpha = edgeGlow,
                     )
                 }
             }
@@ -302,4 +356,14 @@ fun AbyssGlassSurface(
             content()
         }
     }
+}
+
+/**
+ * 边缘光颜色解析（v0.11.22）：按色温档位覆写 palette 的 rim 色，alpha 沿用
+ * palette（明暗双档的受光强度不变，只换色相）。
+ */
+internal fun resolveEdgeColor(palette: AbyssGlassPalette, tint: AbyssEdgeTint): Color = when (tint) {
+    AbyssEdgeTint.COLD -> palette.rimColor
+    AbyssEdgeTint.WARM -> Color(0xFFFFC98A).copy(alpha = palette.rimColor.alpha)
+    AbyssEdgeTint.AURORA -> Color(0xFF7DD8FF).copy(alpha = palette.rimColor.alpha)
 }

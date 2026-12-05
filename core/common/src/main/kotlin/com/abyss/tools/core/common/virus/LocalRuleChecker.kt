@@ -41,6 +41,28 @@ class LocalRuleChecker : VerdictChecker {
             label = "200MB 以上无包名 APK，异常特征组合",
             severity = Verdict.SUSPICIOUS,
         ) { it.fileSizeBytes > 200L * 1024 * 1024 && it.packageName.isBlank() })
+
+        // 权限组合启发式（v0.11.22）：锁机类恶意软件最典型的三件套 ——
+        // 无障碍（模拟点击 / 读屏）+ 悬浮窗（盖住系统 UI）+ 设备管理器
+        // （锁屏 / 改密码）。三者同时出现时按 MALICIOUS 处理，命中即短路。
+        addRule(Rule(
+            id = "perm-lockscreen-combo",
+            label = "同时申请无障碍、悬浮窗与设备管理器（锁机典型组合）",
+            severity = Verdict.MALICIOUS,
+        ) { subject ->
+            val p = subject.requestedPermissions
+            PERM_ACCESSIBILITY in p && PERM_OVERLAY in p && PERM_DEVICE_ADMIN in p
+        })
+
+        // 悬浮窗 + 静默安装：可覆盖安装更多应用，配合无障碍可绕过确认。
+        addRule(Rule(
+            id = "perm-overlay-install",
+            label = "悬浮窗叠加静默安装（可覆盖安装更多应用）",
+            severity = Verdict.SUSPICIOUS,
+        ) { subject ->
+            val p = subject.requestedPermissions
+            PERM_OVERLAY in p && PERM_INSTALL_PACKAGES in p
+        })
     }
 
     fun addRule(rule: Rule) {
@@ -71,5 +93,11 @@ class LocalRuleChecker : VerdictChecker {
 
     companion object {
         const val PRIORITY = 20
+
+        // Android 清单权限的全限定名（与 GuardRisk 的画像常量同源）。
+        private const val PERM_ACCESSIBILITY = "android.permission.BIND_ACCESSIBILITY_SERVICE"
+        private const val PERM_OVERLAY = "android.permission.SYSTEM_ALERT_WINDOW"
+        private const val PERM_DEVICE_ADMIN = "android.permission.BIND_DEVICE_ADMIN"
+        private const val PERM_INSTALL_PACKAGES = "android.permission.REQUEST_INSTALL_PACKAGES"
     }
 }

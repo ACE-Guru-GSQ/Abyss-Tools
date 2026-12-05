@@ -18,12 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.common.virus.VirusAuditLog
+import com.abyss.tools.core.common.virus.Verdict
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
@@ -42,10 +46,11 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * 深渊护盾主页面（病毒拦截 / 锁机自救的中枢）。
+ * 深渊守护主页面（病毒拦截 / 锁机自救的中枢）。
  *
  * 三段能力：
  *  1. 自动防护 —— 前台守护服务开关（开机常驻，监听快捷触发）；
@@ -73,6 +78,15 @@ fun GuardScreen(
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackError by remember { mutableStateOf(false) }
     var feedbackDetail by remember { mutableStateOf<String?>(null) }
+
+    // ── v0.11.22 深度查杀：APK 哈希 + 签名 + 权限启发式 ──────────────
+    var deepBusy by remember { mutableStateOf(false) }
+    var deepProgress by remember { mutableStateOf(0f) }
+    var deepScanned by remember { mutableIntStateOf(0) }
+    var deepTotal by remember { mutableIntStateOf(0) }
+    var deepFindings by remember { mutableStateOf<List<GuardDeepFinding>>(emptyList()) }
+    var deepFeedback by remember { mutableStateOf<String?>(null) }
+    var deepFeedbackError by remember { mutableStateOf(false) }
 
     val overlayGranted = remember { Settings.canDrawOverlays(context) }
 
@@ -111,6 +125,58 @@ fun GuardScreen(
         }
     }
 
+    fun runDeepScan() {
+        if (deepBusy) return
+        deepBusy = true
+        deepFindings = emptyList()
+        deepFeedback = null
+        deepScanned = 0
+        deepTotal = 0
+        scope.launch {
+            gateway.exec(GuardCommands.listThirdParty()).fold(
+                onSuccess = { shell ->
+                    if (!shell.isSuccess) {
+                        deepFeedback = "深度扫描失败：系统返回非零退出码"
+                        deepFeedbackError = true
+                    } else {
+                        val pkgs = GuardCommands.parsePackageList(shell.stdout).sorted()
+                        deepTotal = pkgs.size
+                        VirusAuditLog.attachLogDir(File(context.filesDir, "guard"))
+                        val list = withContext(Dispatchers.IO) {
+                            GuardScanEngine.scan(context, pkgs, settings.hashWhitelist) { scanned, total ->
+                                deepScanned = scanned
+                                deepProgress = if (total > 0) scanned.toFloat() / total else 0f
+                            }
+                        }
+                        deepFindings = list
+                        list.filter {
+                            it.verdict.verdict == Verdict.MALICIOUS ||
+                                it.verdict.verdict == Verdict.SUSPICIOUS
+                        }.forEach { hit ->
+                            VirusAuditLog.record(
+                                action = VirusAuditLog.Action.SCAN_HIT,
+                                verdict = hit.verdict.verdict,
+                                packageName = hit.packageName,
+                                sha256 = hit.sha256,
+                                operator = VirusAuditLog.Operator.PIPELINE,
+                                result = "深度扫描命中",
+                                reasons = hit.verdict.reasons.map { it.message },
+                            )
+                        }
+                        settings.lastScanAt = System.currentTimeMillis()
+                        deepFeedback = "深度扫描完成：${list.size} 项风险信号"
+                        deepFeedbackError = false
+                    }
+                },
+                onFailure = {
+                    deepFeedback = "深度扫描失败：" + it.guardHumanMessage()
+                    deepFeedbackError = true
+                },
+            )
+            deepBusy = false
+        }
+    }
+
     fun forceStop(pkg: String) = scope.launch {
         gateway.exec(GuardCommands.forceStop(pkg)).fold(
             onSuccess = { shell ->
@@ -137,7 +203,7 @@ fun GuardScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 96.dp),
     ) {
-        item { GuardHeader(title = "深渊护盾 · 病毒拦截", onBack = onBack) }
+        item { GuardHeader(title = "深渊护盾 · 深渊守护", onBack = onBack) }
 
         item {
             Column(
@@ -357,6 +423,69 @@ fun GuardScreen(
             }
         }
 
+        // ── v0.11.22 深度查杀：哈希 + 签名 + 权限启发式 ──────────────
+        item {
+            SectionHeader(
+                title = "深度查杀",
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+        }
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                GuardInfoCard(
+                    title = "扫描范围",
+                    body = "逐个读取第三方 APK 的 SHA-256 与签名证书，再跑本地判定管线",
+                    tone = ChipTone.INFO,
+                )
+                Spacer(Modifier.size(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = { runDeepScan() }, enabled = !deepBusy) {
+                        if (deepBusy) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.size(8.dp))
+                            Text("扫描中…")
+                        } else {
+                            Text("开始深度扫描")
+                        }
+                    }
+                    Spacer(Modifier.size(12.dp))
+                    Text(
+                        text = if (deepTotal > 0) "已扫 $deepScanned / $deepTotal" else "尚未扫描",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (deepBusy) {
+                    Spacer(Modifier.size(8.dp))
+                    LinearProgressIndicator(
+                        progress = { deepProgress },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        if (deepFindings.isNotEmpty()) {
+            items(deepFindings, key = { "deep-${it.packageName}" }) { finding ->
+                DeepFindingCard(
+                    finding = finding,
+                    onForceStop = { forceStop(finding.packageName) },
+                    onPurge = { purge(finding.packageName) },
+                    onToggleHashWhitelist = {
+                        if (finding.sha256 in settings.hashWhitelist) {
+                            settings.removeHashFromWhitelist(finding.sha256)
+                        } else {
+                            settings.addHashToWhitelist(finding.sha256)
+                            deepFindings = deepFindings.filterNot { it.sha256 == finding.sha256 }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        item { GuardExecFeedback(deepFeedback, deepFeedbackError) }
+
         if (findings.isNotEmpty()) {
             items(findings, key = { it.packageName }) { finding ->
                 val whitelisted = finding.packageName in settings.whitelist
@@ -431,6 +560,80 @@ private fun toneOf(level: GuardRisk.Level): ChipTone = when (level) {
     GuardRisk.Level.MEDIUM -> ChipTone.WARN
     GuardRisk.Level.LOW -> ChipTone.INFO
     GuardRisk.Level.SAFE -> ChipTone.OK
+}
+
+/** 深度扫描结果卡：判定结论 + 理由链 + 哈希 / 签名摘要 + 处置动作。 */
+@Composable
+private fun DeepFindingCard(
+    finding: GuardDeepFinding,
+    onForceStop: () -> Unit,
+    onPurge: () -> Unit,
+    onToggleHashWhitelist: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = finding.packageName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "SHA-256 ${finding.sha256.take(12)}… · ${formatBytes(finding.apkSizeBytes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            StatusChip(text = verdictLabel(finding.verdict.verdict), tone = verdictTone(finding.verdict.verdict))
+        }
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = finding.risk.signals.joinToString(" · ") { it.label }.ifBlank { "权限画像未见明显异常" },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        finding.verdict.reasons.take(3).forEach { reason ->
+            Text(
+                text = "· ${reason.message}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onForceStop) { Text("强制停止") }
+            Button(onClick = onPurge) { Text("卸载并清理") }
+            OutlinedButton(onClick = onToggleHashWhitelist) { Text("加入哈希白名单") }
+        }
+    }
+}
+
+private fun verdictLabel(verdict: Verdict): String = when (verdict) {
+    Verdict.CLEAN -> "安全"
+    Verdict.UNKNOWN -> "未知"
+    Verdict.SUSPICIOUS -> "可疑"
+    Verdict.MALICIOUS -> "恶意"
+}
+
+private fun verdictTone(verdict: Verdict): ChipTone = when (verdict) {
+    Verdict.CLEAN -> ChipTone.OK
+    Verdict.UNKNOWN -> ChipTone.NEUTRAL
+    Verdict.SUSPICIOUS -> ChipTone.WARN
+    Verdict.MALICIOUS -> ChipTone.ERROR
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> "${bytes / (1024L * 1024L)} MB"
+    bytes >= 1024L -> "${bytes / 1024L} KB"
+    else -> "$bytes B"
 }
 
 /** Shizuku 通道抛出异常时的人话摘要（fold 的 onFailure 分支消费）。 */

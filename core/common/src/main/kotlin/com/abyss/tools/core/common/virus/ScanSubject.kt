@@ -19,6 +19,11 @@ data class ScanSubject(
     val fileSizeBytes: Long = 0L,
     /** 安装来源（"install-session"/"broadcast"/"manual"），供审计。 */
     val installSource: String = "unknown",
+    /**
+     * 应用清单声明的权限全集（Android APK；普通文件为空集）。
+     * 供本地启发式规则识别「无障碍 + 悬浮窗 + 设备管理器」这类锁机组合。
+     */
+    val requestedPermissions: Set<String> = emptySet(),
 ) {
     init {
         require(sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' }) {

@@ -456,9 +456,64 @@ private val TEMPLATES = listOf(
         body = "df -h | head -12",
     ),
     ScriptTemplate(
+        label = "CPU 信息",
+        lang = ScriptLang.SHELL,
+        body = "cat /proc/cpuinfo | head -24",
+    ),
+    ScriptTemplate(
+        label = "内存快照",
+        lang = ScriptLang.SHELL,
+        body = "cat /proc/meminfo | head -18",
+    ),
+    ScriptTemplate(
+        label = "温度监控",
+        lang = ScriptLang.SHELL,
+        body = "dumpsys thermalservice | head -24",
+    ),
+    ScriptTemplate(
+        label = "网络接口",
+        lang = ScriptLang.SHELL,
+        body = "ip addr show | head -30",
+    ),
+    ScriptTemplate(
+        label = "连接统计",
+        lang = ScriptLang.SHELL,
+        body = "cat /proc/net/tcp | head -16\ncat /proc/net/tcp6 | head -16",
+    ),
+    ScriptTemplate(
+        label = "最近日志",
+        lang = ScriptLang.SHELL,
+        body = "logcat -d -t 80",
+    ),
+    ScriptTemplate(
+        label = "设备属性",
+        lang = ScriptLang.SHELL,
+        body = "getprop ro.product.model\ngetprop ro.build.version.release\ngetprop ro.build.display.id",
+    ),
+    ScriptTemplate(
+        label = "开发者选项",
+        lang = ScriptLang.SHELL,
+        body = "settings get global adb_enabled\nsettings get global development_settings_enabled",
+    ),
+    ScriptTemplate(
+        label = "应用计数",
+        lang = ScriptLang.SHELL,
+        body = "echo \"全部: $(pm list packages | wc -l)\"\necho \"第三方: $(pm list packages -3 | wc -l)\"",
+    ),
+    ScriptTemplate(
         label = "Python Hello",
         lang = ScriptLang.PYTHON,
         body = "import sys\nprint(f\"hello from python\")\nprint(sys.version)",
+    ),
+    ScriptTemplate(
+        label = "Python 平台",
+        lang = ScriptLang.PYTHON,
+        body = "import platform\nprint(platform.uname())\nprint(platform.python_version())",
+    ),
+    ScriptTemplate(
+        label = "Python 哈希",
+        lang = ScriptLang.PYTHON,
+        body = "import hashlib\nprint(hashlib.sha256(b\"abyss tools\").hexdigest())",
     ),
 )
 

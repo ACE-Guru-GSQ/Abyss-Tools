@@ -338,7 +338,7 @@ private fun WelcomeStep(disclaimerAccepted: Boolean, onDisclaimerChange: (Boolea
         rows = listOf(
             "🕳" to "大内置化：二十余项工具主壳内置（应用管理 / 终端 / 脚本 / 沙箱 / 备份 / 系统控制）",
             "🛡" to "免 Root 提权：全部系统级能力经 Shizuku 兼容通道执行（无需解锁 Bootloader）",
-            "🧩" to "引擎级插件：应用构建器 / 病毒拦截 / 虚拟机（按需安装，独立更新）",
+            "🧩" to "引擎级插件：应用构建器 / 深渊守护 / 虚拟机（按需安装，独立更新）",
             "🩹" to "补丁热更新：主壳与插件全走增量补丁通道，小版本免重装",
         ),
     )
@@ -675,7 +675,7 @@ private fun FeatureTourStep() {
     PermissionCard(
         title = "插件（独立 tab）",
         rows = listOf(
-            "插件中心" to "应用构建器 / 病毒拦截 / 虚拟机，按需安装",
+            "插件中心" to "应用构建器 / 深渊守护 / 虚拟机，按需安装",
         ),
         tone = ChipTone.INFO,
     )
