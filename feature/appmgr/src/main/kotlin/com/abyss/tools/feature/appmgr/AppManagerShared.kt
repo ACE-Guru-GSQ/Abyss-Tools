@@ -38,14 +38,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.shell.ShizukuStatus
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * 应用管理器共享组件：页头 / Shizuku 门禁提示 / 通用卡容器 / 自绘 chip /
+ * 应用管理器共享组件：页头 / Shizuku 门禁卡 / 通用卡容器 / 自绘 chip /
  * 应用图标渲染 / 体积与时间格式化。
  *
  * （navhub 的 ToolScreen 页头是 internal，跨模块不可复用 —— 按 DetailBar
@@ -85,24 +84,54 @@ internal fun AppManagerHeader(
 }
 
 /**
- * Shizuku 门禁提示（v0.11.12）：未运行 / 未授权时在页面顶部显示**一行**中性
- * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限中心」承担 —— 本卡不再
- * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
+ * Shizuku 门禁卡：未运行 / 未授权时置顶展示（图标 + 人话 + 修复动作）。
+ * 已授权则什么都不渲染（不打扰）。冻结 / 隐藏 / 强停等 Shizuku 依赖
+ * 动作在调用方同步禁用。
  */
 @Composable
 internal fun ShizukuGateCard(
     shizukuStatus: ShizukuStatus,
-    @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onOpenShizuku: () -> Unit,
 ) {
     val running = shizukuStatus as? ShizukuStatus.Running
-    // v0.11.12 权限中心改造：授权动作统一收口到「仪表盘 · 权限中心」，
-    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
-    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
-    ShizukuGateNotice(
-        running = running != null,
-        authorized = running?.authorized == true,
-    )
+    if (running?.authorized == true) return
+    AppCard(tone = ChipTone.WARN) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = null,
+                tint = ChipTone.WARN.content,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = if (running == null) "Shizuku 未运行" else "Shizuku 未授权",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = ChipTone.WARN.content,
+            )
+        }
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = if (running == null) {
+                "冻结 / 隐藏 / 强制停止经 Shizuku 以 adb shell 上下文执行（免 Root）。" +
+                    "请先启动 Shizuku（推荐「无线调试」激活），再回来重试。" +
+                    "浏览、搜索与提取安装包不受影响。"
+            } else {
+                "Shizuku 已在运行，但深渊工具还没有获得授权 —— 授权一次，" +
+                    "冻结 / 隐藏 / 强制停止即可使用。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.size(10.dp))
+        if (running == null) {
+            OutlinedButton(onClick = onOpenShizuku) { Text("启动 Shizuku") }
+        } else {
+            Button(onClick = onRequestPermission) { Text("去授权") }
+        }
+    }
 }
 
 /**

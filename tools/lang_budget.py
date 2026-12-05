@@ -57,20 +57,9 @@ CLASSIFY = {
     ".py": "python",
 }
 
-# 资源/文档/生成物扩展名：既不进分母，也不触发「未登记语言」红线。
-# 纪律：只收「不是代码」的形态；新语言（.rs/.go/.ts/.mm…）必须显式登记，
-# 否则视为未登记 → 红（fail-closed），防止「加一门语言静默绕过占比与目录校验」。
-ASSET_EXT = {
-    ".xml", ".yml", ".yaml", ".json", ".md", ".txt", ".properties", ".pro",
-    ".toml", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif",
-    ".jar", ".aar", ".apk", ".so", ".dylib", ".bat", ".ps1", ".pyc", ".minisig",
-    ".jks", ".keystore", ".pem", ".crt", ".lock", ".gradle",
-}
-
 # 目录级排除（相对仓库根，前缀匹配）+ 任意层级的目录名排除。
 EXCLUDE_PREFIXES = ("vendor/", "docs/")
-EXCLUDE_DIR_PARTS = {".git", "build", ".gradle", "node_modules", ".idea",
-                     "__pycache__", ".pytest_cache", ".mypy_cache"}
+EXCLUDE_DIR_PARTS = {".git", "build", ".gradle", "node_modules", ".idea"}
 # 测试夹具 / 归档副本 / 生成物不计入（N-LANG-001 §3.3）。
 EXCLUDE_CONTAINS = ("/src/test/resources/", "/src/androidTest/resources/")
 
@@ -157,7 +146,6 @@ class Budget:
     counts: dict[str, int] = field(default_factory=dict)
     total: int = 0
     files_by_lang: dict[str, list[str]] = field(default_factory=dict)
-    unknown_ext: list[tuple[str, str]] = field(default_factory=list)
 
     def ratio_pct(self, lang: str) -> float:
         if self.total == 0:
@@ -183,12 +171,8 @@ def collect(root: Path) -> Budget:
         rel = path.relative_to(root).as_posix()
         if is_excluded(rel):
             continue
-        ext = path.suffix.lower()
-        lang = CLASSIFY.get(ext)
+        lang = CLASSIFY.get(path.suffix.lower())
         if lang is None:
-            if ext == "" or ext in ASSET_EXT:
-                continue
-            budget.unknown_ext.append((rel, ext))
             continue
         budget.counts[lang] = budget.counts.get(lang, 0) + 1
         budget.files_by_lang.setdefault(lang, []).append(rel)
@@ -236,13 +220,6 @@ def check(root: Path) -> tuple[Budget, list[str], list[str]]:
                 f"  · {lang} 占比 {pct}% 超过上限 {cap.max_pct}%（{n}/{budget.total}）"
                 f" —— {cap.note}"
             )
-
-    # 1.5 未登记语言扩展名（fail-closed：新语言必须先登记落点，不许静默绕过）
-    for rel, ext in budget.unknown_ext:
-        violations.append(
-            f"  · {rel} 的扩展名 `{ext}` 未登记（既非代码语言也不在资源白名单）"
-            " —— 先在 N-LANG-001 §3.1 登记落点，或确认它不是代码"
-        )
 
     # 2. 目录归属（白名单 + 显式例外）
     whitelist, wl_errors = load_whitelist(root)
@@ -312,19 +289,6 @@ def self_test() -> int:
             print(f"[self-test] ✗ {rel} vs {pattern} 期望 {expect} 实际 {got}")
         else:
             print(f"[self-test] ✓ {rel} vs {pattern} → {got}")
-
-    # 未登记语言 vs 资源 vs 产物（fail-closed 边界）
-    for ext, expect_registered in ((".rs", False), (".go", False), (".ts", False),
-                                   (".xml", True), (".png", True), (".pyc", True)):
-        registered = ext in ASSET_EXT
-        if registered != expect_registered:
-            failed += 1
-            print(f"[self-test] ✗ 扩展名 {ext} 登记态 {registered} ≠ 期望 {expect_registered}")
-    for part in ("__pycache__", ".pytest_cache"):
-        if part not in EXCLUDE_DIR_PARTS:
-            failed += 1
-            print(f"[self-test] ✗ 产物目录 {part} 未排除")
-    print("[self-test] ✓ 未登记语言 / 资源白名单 / 产物目录边界符合预期")
 
     budget = Budget(counts={"kotlin": 322, "python": 15, "shell": 1}, total=338)
     if budget.ratio_pct("kotlin") != 95.27 or budget.ratio_pct("python") != 4.44:

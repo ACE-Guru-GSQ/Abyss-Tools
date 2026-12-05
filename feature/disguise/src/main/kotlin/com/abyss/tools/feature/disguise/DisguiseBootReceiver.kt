@@ -87,6 +87,8 @@ class DisguiseBootReceiver : BroadcastReceiver() {
             batteryActive = settings.batterySpoofActive,
             shizukuAuthorized = authorized,
             attempt = attempt,
+            thresholdOptIn = settings.thresholdReplayOnBoot,
+            thresholdApplied = settings.thresholdApplied,
         )
         when {
             decision.actions.isEmpty() && decision.retry -> {
@@ -112,6 +114,15 @@ class DisguiseBootReceiver : BroadcastReceiver() {
                 }
                 if (BootRestoreAction.REAPPLY_BATTERY in decision.actions) {
                     reapplyBattery(context, settings)
+                }
+                // SHL-008：L1 门限重放（写后回读校验内置；结果如实入诊断日志）。
+                if (BootRestoreAction.REAPPLY_THRESHOLD in decision.actions) {
+                    val outcome = ThresholdReplayCoordinator.replay(ShizukuShellGateway.shared)
+                    DiagnosticsLog.info(
+                        DiagnosticsLog.Kind.SHIZUKU,
+                        ThresholdReplayPolicy.REPLAY_TAG,
+                        outcome,
+                    )
                 }
                 DiagnosticsLog.info(
                     DiagnosticsLog.Kind.SHIZUKU,

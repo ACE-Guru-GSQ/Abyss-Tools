@@ -199,10 +199,10 @@ fun SignalSpoofScreen(
                 )
             }
 
-            // ══ 1. 状态栏信号显示伪装（覆盖层）════════════════════════
+            // ══ 1. 状态栏信号显示伪装（L0 覆盖层 · 默认）════════════════
             item {
                 SectionHeader(
-                    title = "状态栏信号显示伪装",
+                    title = "显示层策略 · 覆盖层（L0 · 默认）",
                 )
             }
 
@@ -507,6 +507,19 @@ fun SignalSpoofScreen(
                     gateway = gateway,
                     shizukuStatus = shizukuStatus,
                     settings = settings,
+                )
+            }
+
+            // ══ 1c. L2 Hook 路线（主线不可行，只说明不引导）══════════════
+            item {
+                SectionHeader(title = "显示层策略 · Hook（L2 · 不可用）")
+            }
+            item {
+                InfoCard(
+                    title = "Hook SystemUI 路线在无 Root 前提下不可行",
+                    body = "Shizuku 类框架的 app_process 注入不能进入受保护 UID（SystemUI / phone / system_server）" +
+                        "不能接管已运行进程，也不支持资源 Hook —— 要真实改 SystemUI 渲染需 Root + LSPosed，超出本工具「免 Root」前提，故不提供", // keep-text: 免责声明（L2 不可用原因）
+                    tone = com.abyss.tools.core.designsystem.component.ChipTone.NEUTRAL,
                 )
             }
 

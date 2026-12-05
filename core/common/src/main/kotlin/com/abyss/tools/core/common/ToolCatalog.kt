@@ -119,6 +119,9 @@ object ToolCatalog {
     /** 深渊护盾（病毒拦截 / 锁机自救：音量键快捷触发 + 应急处置 + 自保护）。 */
     const val ID_ABYSS_GUARD = "abyss-guard"
 
+    /** SHL-008（v0.11.14）：Provider 能力探测页（变体 × 能力面只读诊断）。 */
+    const val ID_PROVIDER_PROBE = "provider-probe"
+
     /**
      * 仪表盘快捷工具单一数据源（FEAT-039 FR-007）：此前 `items(count = 4)`
      * 与 `listOf(...)` 双源，增删项必出 off-by-one；现在 count / key 全部
@@ -274,6 +277,21 @@ object ToolCatalog {
                     mode("自动防护", NONE, "本地巡检 + 开关，无需授权"),
                     mode("锁屏自救", setOf(OV), "被病毒包裹时唤出拦截窗（需悬浮窗）"),
                     mode("一键处置", setOf(SH), "强停 / 卸载并清理病毒进程"),
+                ),
+                guide = ToolGuide.SHIZUKU,
+            ),
+        ),
+        ToolDef(
+            id = ID_PROVIDER_PROBE,
+            title = "Provider 探测",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "security",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("只读探测", NONE, "零授权，包管理可见性即可"),
+                    mode("通道读数", setOf(SH), "binder / uid / 版本线"),
                 ),
                 guide = ToolGuide.SHIZUKU,
             ),

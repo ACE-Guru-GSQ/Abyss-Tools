@@ -77,7 +77,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 
 /**
  * 脚本实验室 —— v0.8.0「Python 插件内置化」的第一阶：
@@ -563,25 +562,45 @@ private fun LabCard(
     }
 }
 
-/**
- * Shizuku 门禁提示（v0.11.12）：未运行 / 未授权时在页面顶部显示**一行**中性
- * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限中心」承担 —— 本卡不再
- * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
- */
+/** Shizuku 门禁卡（未运行 / 未授权时置顶；下方内容仍可浏览与保存，运行被禁用）。 */
 @Composable
 private fun ShizukuGateCard(
     shizukuStatus: ShizukuStatus,
-    @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onOpenShizuku: () -> Unit,
 ) {
     val running = shizukuStatus as? ShizukuStatus.Running
-    // v0.11.12 权限中心改造：授权动作统一收口到「仪表盘 · 权限中心」，
-    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
-    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
-    ShizukuGateNotice(
-        running = running != null,
-        authorized = running?.authorized == true,
-    )
+    if (running?.authorized == true) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
+            .padding(16.dp),
+    ) {
+        Text(
+            text = if (running == null) "Shizuku 未运行" else "Shizuku 未授权",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+        )
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = if (running == null) {
+                "脚本执行经 Shizuku 以 adb shell 上下文完成（免 Root）。" +
+                    "请先启动 Shizuku（无线调试或连接电脑激活），再回来继续 —— 下面仍可编辑与保存脚本。"
+            } else {
+                "Shizuku 已在运行，但深渊工具还没获得授权 —— 授权一次，脚本即可执行。"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+        )
+        Spacer(Modifier.size(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onRequestPermission) { Text("授权") }
+            TextButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
+        }
+    }
 }
 
 /** Python 运行时探测卡：只读探测，诚实三态（可用 / 未检测到 / 通道未就绪）。 */

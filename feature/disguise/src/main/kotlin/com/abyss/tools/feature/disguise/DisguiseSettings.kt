@@ -327,6 +327,16 @@ class DisguiseSettings(context: Context) {
             prefs.edit().putBoolean(KEY_THRESHOLD_APPLIED, value).apply()
         }
 
+    private var _thresholdReplayOnBoot by mutableStateOf(prefs.getBoolean(KEY_THRESHOLD_REPLAY, false))
+
+    /** L1 门限「重启后自动重放」opt-in 位（默认关；重放条件见 ThresholdReplayPolicy）。 */
+    var thresholdReplayOnBoot: Boolean
+        get() = _thresholdReplayOnBoot
+        set(value) {
+            _thresholdReplayOnBoot = value
+            prefs.edit().putBoolean(KEY_THRESHOLD_REPLAY, value).apply()
+        }
+
     private companion object {
         const val KEY_BATTERY_LEVEL = "battery_level"
         const val KEY_BATTERY_STATUS = "battery_status"
@@ -362,6 +372,7 @@ class DisguiseSettings(context: Context) {
         const val KEY_SIGNAL_THEME = "signal_icon_theme"
         const val KEY_THRESHOLD_BOOST = "threshold_boost_enabled"
         const val KEY_THRESHOLD_APPLIED = "threshold_applied"
+        const val KEY_THRESHOLD_REPLAY = "threshold_replay_on_boot"
 
         /** name 里的分隔符/换行剥掉（单行安全，解析零歧义）。 */
         fun encodeSpot(spot: SavedSpot): String =

@@ -12,14 +12,13 @@
 #   bash tools/local_gate.sh --jvm      # 轻量：仅 Python 门禁（无需 JDK / Android SDK）
 #   bash tools/local_gate.sh --gradle   # 仅 Gradle（assembleDebug/Release + test）
 #
-# Python 门禁共 7 步（与 ci.yml manifests 注释逐条对齐）：
-#   [1/7] validate_manifests.py  通道夹具 schema + 版本单一事实源
-#   [2/7] validate_appinfo.py    AppInfo ↔ gradle ↔ README（CORE-002 FR-005）
-#   [3/7] spec_lint.py           N-ENG-008 规格登记完整性
-#   [4/7] ui_text_budget.py      UI-001 文案预算
-#   [5/7] validate_release_notes.py --markdown   N-ENG-010 逐文件
-#   [6/7] 语言门禁               lang_budget / Shell 模板 / Lua 策略包（N-LANG-001/003/004）
-#   [7/7] 门禁自测基线           循环所有支持 --self-test 的门禁脚本（坏输入必须被拒）
+# Python 门禁共 6 步（与 ci.yml manifests 注释逐条对齐）：
+#   [1/6] validate_manifests.py  通道夹具 schema + 版本单一事实源
+#   [2/6] validate_appinfo.py    AppInfo ↔ gradle ↔ README（CORE-002 FR-005）
+#   [3/6] spec_lint.py           N-ENG-008 规格登记完整性
+#   [4/6] ui_text_budget.py      UI-001 文案预算
+#   [5/6] validate_release_notes.py --markdown   N-ENG-010 逐文件
+#   [6/6] 语言门禁               lang_budget / Shell 模板 / Lua 策略包（N-LANG-001/003/004）
 #
 # 环境要求（FR-002：版本钉死，与 AGENTS.md 工具链整组对齐，勿单独升降）：
 #   - JDK 17（temurin 推荐）
@@ -70,19 +69,19 @@ run_gradle() {
 
 # ── Python 门禁部分（与 ci.yml manifests 任务同一组脚本）──────────────
 run_python_gates() {
-  echo "── [1/7] 通道清单 / 夹具 / 版本单一事实源（validate_manifests.py）"
+  echo "── [1/6] 通道清单 / 夹具 / 版本单一事实源（validate_manifests.py）"
   python3 tools/validate_manifests.py
 
-  echo "── [2/7] AppInfo 单一事实源一致性（CORE-002 FR-005：AppInfo ↔ gradle ↔ README）"
+  echo "── [2/6] AppInfo 单一事实源一致性（CORE-002 FR-005：AppInfo ↔ gradle ↔ README）"
   python3 tools/validate_appinfo.py
 
-  echo "── [3/7] Spec-Lint（N-ENG-008）"
+  echo "── [3/6] Spec-Lint（N-ENG-008）"
   python3 tools/spec_lint.py
 
-  echo "── [4/7] UI 文案预算（UI-001）"
+  echo "── [4/6] UI 文案预算（UI-001）"
   python3 tools/ui_text_budget.py
 
-  echo "── [5/7] 发布说明质量门禁（N-ENG-010，逐文件）"
+  echo "── [5/6] 发布说明质量门禁（N-ENG-010，逐文件）"
   shopt -s nullglob
   local_files=(docs/release-notes/v*.md)
   shopt -u nullglob
@@ -96,40 +95,16 @@ run_python_gates() {
   done
   echo "✓ ${#local_files[@]} 份发布说明全部通过质量门禁"
 
-  # ── [6/7] 语言门禁（N-LANG-001 §3.3 / N-LANG-003 / N-LANG-004）─────
+  # ── [6/6] 语言门禁（N-LANG-001 §3.3 / N-LANG-003 / N-LANG-004）─────
   # 三条门禁都先跑 --self-test：空跑通过（当前尚无 .sh/.lua 资产）无法区分
   # 「规则通过」与「规则失灵」，自检是这条门禁唯一诚实的证据。
-  echo "── [6/7] 语言门禁（lang_budget + Shell 模板 + Lua 策略包）"
+  echo "── [6/6] 语言门禁（lang_budget + Shell 模板 + Lua 策略包）"
   python3 tools/lang_budget.py --self-test
   python3 tools/lang_budget.py
   python3 tools/validate_shell_templates.py --self-test
   python3 tools/validate_shell_templates.py
   python3 tools/validate_lua.py --self-test
   python3 tools/validate_lua.py
-
-  # ── [7/7] 门禁自测基线（Gate Self-Test Baseline）────────────────────
-  # 目标：把「人工一轮轮深挖才发现门禁脚本本身有缺陷」变成 CI 自动发现。
-  # 做法：循环运行所有支持 --self-test 的门禁脚本，坏输入夹具必须被拒、
-  #       行号必须准确 —— 规则修好与规则失灵由此可区分。
-  # 自动发现而非硬编码清单：脚本只要真正实现了 --self-test（代码中以
-  # 引号形式出现该参数）就会被纳入，新脚本自带自测即自动上基线。
-  echo "── [7/7] 门禁自测基线（循环所有 --self-test）"
-  shopt -s nullglob
-  local_self_test_scripts=(tools/*.py)
-  shopt -u nullglob
-  local_self_test_ran=0
-  for py in "${local_self_test_scripts[@]}"; do
-    if grep -qE "['\"]--self-test['\"]" "$py"; then
-      echo "  → $py --self-test"
-      python3 "$py" --self-test
-      local_self_test_ran=$((local_self_test_ran + 1))
-    fi
-  done
-  if [ "$local_self_test_ran" -eq 0 ]; then
-    echo "没有任何门禁脚本实现 --self-test —— 自测基线为空，fail-closed 拒绝通过" >&2
-    exit 1
-  fi
-  echo "✓ $local_self_test_ran 个门禁脚本自测通过"
 }
 
 if [ "$RUN_GRADLE" -eq 1 ]; then

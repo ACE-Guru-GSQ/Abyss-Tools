@@ -87,6 +87,49 @@ class DisguiseBootPolicyTest {
         assertFalse(decision.retry)
     }
 
+    // ── SHL-008：L1 门限重放（opt-in × applied 缺一不重放）────────────
+
+    @Test
+    fun `门限重放 - opt-in 且上次生效才进恢复动作`() {
+        val decision = DisguiseBootPolicy.decide(
+            signalOptIn = false, signalActive = false,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = true, attempt = 1,
+            thresholdOptIn = true, thresholdApplied = true,
+        )
+        assertEquals(listOf(BootRestoreAction.REAPPLY_THRESHOLD), decision.actions)
+    }
+
+    @Test
+    fun `门限重放 - 未 opt-in 或上次未生效都不重放`() {
+        val notOptedIn = DisguiseBootPolicy.decide(
+            signalOptIn = false, signalActive = false,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = true, attempt = 1,
+            thresholdOptIn = false, thresholdApplied = true,
+        )
+        assertTrue(notOptedIn.actions.isEmpty())
+
+        val notApplied = DisguiseBootPolicy.decide(
+            signalOptIn = false, signalActive = false,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = true, attempt = 1,
+            thresholdOptIn = true, thresholdApplied = false,
+        )
+        assertTrue(notApplied.actions.isEmpty())
+    }
+
+    @Test
+    fun `既有调用点零破坏 - 门限参数缺省为不重放`() {
+        // 既有四个参数的调用（阈值缺省）行为不变 —— 兼容性锚点。
+        val legacy = DisguiseBootPolicy.decide(
+            signalOptIn = true, signalActive = true,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = true, attempt = 1,
+        )
+        assertEquals(listOf(BootRestoreAction.START_SIGNAL_OVERLAY), legacy.actions)
+    }
+
     @Test
     fun `重试间隔递增`() {
         assertEquals(60_000L, DisguiseBootPolicy.retryDelayMs(1))

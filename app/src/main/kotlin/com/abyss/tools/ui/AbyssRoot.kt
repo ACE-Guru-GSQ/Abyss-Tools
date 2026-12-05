@@ -64,6 +64,7 @@ import com.abyss.tools.feature.dashboard.ShizukuUi
 import com.abyss.tools.feature.disguise.BatterySpoofScreen
 import com.abyss.tools.feature.disguise.LocationSpoofScreen
 import com.abyss.tools.feature.disguise.ModelSpoofScreen
+import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
 import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.island.IslandScreen
@@ -535,12 +536,7 @@ fun AbyssRoot(
                                 val gateOpen = screen.ungated || gateTool == null || allowedNow ||
                                     backStack.isGatePassed(gateKey)
                                 if (gateTool != null && !gateOpen) {
-                                    // v0.11.12：受限模式不能当「绕过 Shizuku 授权」的后门 ——
-                                    // 只要求 SHIZUKU_SHELL 的模式一律不计入，否则「任一模式
-                                    // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
-                                    val anyModeUsable = gateTool.access.modes
-                                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                                        .any { privilegeSnapshot.allows(it.required) }
+                                    val anyModeUsable = gateTool.access.modes.any { privilegeSnapshot.allows(it.required) }
                                     ToolScreen(
                                         toolId = screen.toolId,
                                         onOpenPlugin = { pluginId ->
@@ -742,6 +738,12 @@ fun AbyssRoot(
                                     settings = registry.guardSettings,
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── SHL-008（v0.11.14）：Provider 能力探测（只读诊断）──
+                                ToolCatalog.ID_PROVIDER_PROBE -> ProviderProbeScreen(
+                                    shizukuStatus = shizukuStatus,
                                     onBack = { backStack.pop() },
                                 )
 

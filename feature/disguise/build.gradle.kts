@@ -46,4 +46,6 @@ dependencies {
 
     // v0.11.0：DisguiseBootPolicy 决策内核纯 JVM 单测（模块首个测试源集）。
     testImplementation(libs.junit)
+    // SHL-008：ThresholdReplayCoordinator 挂起函数单测（runTest 虚拟时钟）。
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -18,6 +18,9 @@ enum class BootRestoreAction {
 
     /** 重申电量伪装链（level / status / 拔电或充电源），按需拉起守护。 */
     REAPPLY_BATTERY,
+
+    /** SHL-008：重放 L1 门限覆盖（写后回读校验内置，未生效如实记录）。 */
+    REAPPLY_THRESHOLD,
 }
 
 data class BootRestoreDecision(
@@ -54,10 +57,16 @@ object DisguiseBootPolicy {
         batteryActive: Boolean,
         shizukuAuthorized: Boolean,
         attempt: Int,
+        thresholdOptIn: Boolean = false,
+        thresholdApplied: Boolean = false,
     ): BootRestoreDecision {
         val actions = buildList {
             if (signalOptIn && signalActive) add(BootRestoreAction.START_SIGNAL_OVERLAY)
             if (batteryOptIn && batteryActive) add(BootRestoreAction.REAPPLY_BATTERY)
+            // SHL-008：opt-in（授权）× applied（事实）缺一不重放 —— 与
+            // ThresholdReplayPolicy.shouldReplay 同判（此处直接内联，避免
+            // 决策内核对编排层的新依赖）。
+            if (thresholdOptIn && thresholdApplied) add(BootRestoreAction.REAPPLY_THRESHOLD)
         }
         if (actions.isEmpty()) return BootRestoreDecision(emptyList(), retry = false)
         if (shizukuAuthorized) return BootRestoreDecision(actions, retry = false)

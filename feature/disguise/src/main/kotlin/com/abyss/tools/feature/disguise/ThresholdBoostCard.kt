@@ -25,6 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.shell.ProviderCapability
+import com.abyss.tools.core.shell.ProviderId
+import com.abyss.tools.core.shell.ProviderRegistry
+import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.SignalThresholdCommands
 import com.abyss.tools.core.shell.SignalThresholdPolicy
 import com.abyss.tools.core.shell.ShellGateway
@@ -55,12 +59,28 @@ internal fun ThresholdBoostCard(
 
     var boostEnabled by remember { mutableStateOf(settings.thresholdBoostEnabled) }
     var applied by remember { mutableStateOf(settings.thresholdApplied) }
+    var replayOnBoot by remember { mutableStateOf(settings.thresholdReplayOnBoot) }
     var currentThresholds by remember { mutableStateOf<List<Int>?>(null) }
     var inflateOn by remember { mutableStateOf<Boolean?>(null) }
     var phoneAlive by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackError by remember { mutableStateOf(false) }
+
+    // SHL-008：Stellar follow-startup 挂点提示（本地已装且形态支持 → 文案带引导；
+    // 否则说明走 BOOT_COMPLETED 开机链 —— 两条腿同一决策内核，诚实标注）。
+    val followStartupGuide = if (
+        (shizukuStatus as? ShizukuStatus.Running)?.installedVariants
+            ?.any { it.providerId == ProviderId.STELLAR } == true &&
+        ProviderRegistry.supports(
+            ProviderId.STELLAR,
+            ProviderCapability.FOLLOW_STARTUP,
+        )
+    ) {
+        "Stellar 已装：服务伴随启动（follow_stellar_startup）后由本页挂起重放"
+    } else {
+        "开机后等 Shizuku 就绪再重放（最多重试 3 次，与覆盖层恢复同链）"
+    }
 
     suspend fun readAll() {
         val thresholds = gateway.exec(SignalThresholdCommands.readSsrsrpThresholds()).getOrNull()
@@ -159,6 +179,28 @@ internal fun ThresholdBoostCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.size(10.dp))
+        // SHL-008：重启后重放 opt-in（Stellar follow-startup 挂点优先，无则走开机链）。
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "重启后自动重放",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = followStartupGuide,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = replayOnBoot,
+                onCheckedChange = {
+                    replayOnBoot = it
+                    settings.thresholdReplayOnBoot = it
+                },
+            )
+        }
         Spacer(Modifier.size(10.dp))
         ExecFeedback(feedback, feedbackError)
         Spacer(Modifier.size(6.dp))
