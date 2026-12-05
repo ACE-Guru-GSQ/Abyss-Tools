@@ -136,6 +136,14 @@ object BatteryCommands {
             usbPowered = usb,
         )
     }
+
+    /**
+     * 伪装态标记判定（SHL-009）：`dumpsys battery set …` / `unplug` 会置
+     * BatteryService 进入「(UPDATES STOPPED -- use 'reset' to restart)」，
+     * 这是 AOSP 电池服务的官方伪装态横幅（AOSP BatteryService 源码口径）。
+     * `reset` 后该标记消失 = 真实电池已恢复同步 —— 恢复动作的读回断言依据。
+     */
+    fun parseUpdatesStopped(dump: String): Boolean = dump.contains("UPDATES STOPPED")
 }
 
 // ── 信号伪装（连接性真实开关：飞行模式 / 移动数据 / Wi-Fi）────────────────
