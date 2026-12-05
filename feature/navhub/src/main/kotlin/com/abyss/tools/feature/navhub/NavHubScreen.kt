@@ -220,8 +220,13 @@ fun ToolScreen(
                         }
                     }
                 }
-                // 受限模式进入：任一模式门槛已满足 → 显式进入真实页（页面内守卫继续兜底）
-                if (onEnterUngated != null && tool.access.modes.any { snapshot.allows(it.required) }) {
+                // 受限模式进入：任一**不依赖 Shizuku** 的模式门槛已满足 → 显式进入
+                // 真实页（页面内守卫继续兜底）。v0.11.12 与 AbyssRoot 的
+                // anyModeUsable 同一口径，避免「横幅可点、进去全是停用」。
+                if (onEnterUngated != null && tool.access.modes
+                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
+                        .any { snapshot.allows(it.required) }
+                ) {
                     item {
                         OutlinedButton(onClick = onEnterUngated, modifier = Modifier.fillMaxWidth()) {
                             Text("以受限模式进入")

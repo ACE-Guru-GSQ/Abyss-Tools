@@ -49,6 +49,8 @@ import com.abyss.tools.core.designsystem.component.HelpIconButton
 import com.abyss.tools.core.designsystem.component.InteractiveStatusChip
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.component.PermissionCenterCard
+import com.abyss.tools.core.designsystem.component.PrivilegeHeroCard
 import com.abyss.tools.core.designsystem.component.TierBadge
 import com.abyss.tools.core.designsystem.component.TierExplanationDialog
 import com.abyss.tools.core.designsystem.component.entranceStagger
@@ -196,9 +198,22 @@ fun DashboardScreen(
                             )
                         }
                     } else {
-                        PrivilegeStatusArea(
+                        PrivilegeHeroCard(
                             snapshot = snapshot,
                             onExplain = { showTierDialog = true },
+                        )
+                    }
+                }
+            }
+
+            // ── 权限中心（v0.11.12）：五类系统授权集中一处 ─────────────
+            // 改造前：授权入口散落 18 个功能页的置顶棕色卡，进页面先被警告色
+            // 拦一道。改造后：功能页只留一行中性提示，授权动作统一在这里完成。
+            if (snapshot != null) {
+                item {
+                    Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                        PermissionCenterCard(
+                            snapshot = snapshot,
                             onOpenCapability = onOpenCapability,
                         )
                     }
@@ -220,7 +235,7 @@ fun DashboardScreen(
 
             // ── 统计卡 ────────────────────────────────────────────────
             item {
-                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                     StatsRow(
                         indexState = indexState,
                         installedPluginCount = installedPluginCount,
@@ -230,7 +245,7 @@ fun DashboardScreen(
 
             // ── 版本更新卡（液态玻璃件：采样主内容）────────────────────
             item {
-                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
                     UpdateCard(
                         backdrop = backdrop,
                         updateUi = updateUi,
@@ -241,7 +256,7 @@ fun DashboardScreen(
 
             // ── 快捷工具 ──────────────────────────────────────────────
             item {
-                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
                     SectionHeader(title = "快捷工具")
                 }
             }
@@ -250,7 +265,7 @@ fun DashboardScreen(
                 key = { index -> "quick-${quickTools[index].id}" },
             ) { index ->
                 val tool = quickTools[index]
-                Box(Modifier.fillMaxWidth().entranceStagger(4 + index)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(5 + index)) {
                     // 锁定 / 解锁由同一份快照裁决；点击统一交给 onOpenTool（AbyssRoot 裁决）
                     GatedToolCard(
                         tool = tool,
@@ -266,7 +281,7 @@ fun DashboardScreen(
                 Column {
                     SectionHeader(title = "插件生态")
                     Spacer(Modifier.size(6.dp))
-                    Box(Modifier.fillMaxWidth().entranceStagger(8)) {
+                    Box(Modifier.fillMaxWidth().entranceStagger(9)) {
                         PluginEntryCard(
                             indexState = indexState,
                             installedPluginCount = installedPluginCount,
@@ -280,7 +295,7 @@ fun DashboardScreen(
             item {
                 Column {
                     SectionHeader(title = "框架路线图")
-                    Box(Modifier.fillMaxWidth().entranceStagger(9)) {
+                    Box(Modifier.fillMaxWidth().entranceStagger(10)) {
                         RoadmapCard()
                     }
                 }
@@ -503,112 +518,3 @@ private fun RoadmapCard() {
     }
 }
 
-/**
- * 仪表盘状态区（FEAT-038）：第一行档位徽章（BASIC 旁常驻问号）+ 变体提示，
- * 第二行五枚能力片（点击直达授权页），第三行环境提示（只作说明）。
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PrivilegeStatusArea(
-    snapshot: PrivilegeSnapshot,
-    onExplain: () -> Unit,
-    onOpenCapability: (Capability) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TierBadge(snapshot = snapshot, onClick = onExplain)
-            if (snapshot.tier == PrivilegeTier.BASIC) {
-                Spacer(Modifier.size(2.dp))
-                HelpIconButton(onClick = onExplain)
-            }
-            Spacer(Modifier.weight(1f))
-            // 审查修正 0.7：serverIdentity（root / shell）补上屏 —— 此前只有
-            // variantHint 有 UI 消费方，服务端身份扇出后无展示。
-            snapshot.shizuku.serverIdentity?.let { identity ->
-                Text(
-                    text = "服务端 $identity",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.size(8.dp))
-            }
-            snapshot.shizuku.variantHint?.let { hint ->
-                Text(
-                    text = hint,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        // 窄屏自动换行（五枚片总宽 > 320dp 内容宽时），不挤压触控区
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            maxItemsInEachRow = 5,
-        ) {
-            val (shizukuStatus, shizukuTone) = when {
-                snapshot.has(Capability.SHIZUKU_SHELL) -> "已授权" to ChipTone.OK
-                snapshot.shizuku.version != null -> "未授权" to ChipTone.WARN
-                else -> "未运行" to ChipTone.NEUTRAL
-            }
-            InteractiveStatusChip(
-                label = "Shizuku",
-                status = shizukuStatus,
-                tone = shizukuTone,
-                onClick = { onOpenCapability(Capability.SHIZUKU_SHELL) },
-                reason = snapshot.reasons[Capability.SHIZUKU_SHELL],
-            )
-
-            val acc = snapshot.has(Capability.ACCESSIBILITY)
-            InteractiveStatusChip(
-                label = "无障碍",
-                status = if (acc) "已开启" else "未开启",
-                tone = if (acc) ChipTone.OK else ChipTone.NEUTRAL,
-                onClick = { onOpenCapability(Capability.ACCESSIBILITY) },
-                reason = snapshot.reasons[Capability.ACCESSIBILITY],
-            )
-
-            val admin = snapshot.has(Capability.DEVICE_ADMIN_ACTIVE)
-            val dhizuku = snapshot.has(Capability.DHIZUKU_ACTIVE)
-            val (adminStatus, adminTone) = when {
-                admin && dhizuku -> "已就绪" to ChipTone.OK
-                admin || dhizuku -> "部分" to ChipTone.WARN
-                else -> "未激活" to ChipTone.NEUTRAL
-            }
-            InteractiveStatusChip(
-                label = "设备管理",
-                status = adminStatus,
-                tone = adminTone,
-                onClick = { onOpenCapability(if (dhizuku) Capability.DEVICE_ADMIN_ACTIVE else Capability.DHIZUKU_ACTIVE) },
-                reason = snapshot.reasons[Capability.DHIZUKU_ACTIVE]
-                    ?: snapshot.reasons[Capability.DEVICE_ADMIN_ACTIVE],
-            )
-
-            val install = snapshot.has(Capability.INSTALL_UNKNOWN)
-            InteractiveStatusChip(
-                label = "安装未知",
-                status = if (install) "已允许" else "未允许",
-                tone = if (install) ChipTone.OK else ChipTone.WARN,
-                onClick = { onOpenCapability(Capability.INSTALL_UNKNOWN) },
-                reason = snapshot.reasons[Capability.INSTALL_UNKNOWN],
-            )
-
-            val overlay = snapshot.has(Capability.OVERLAY)
-            InteractiveStatusChip(
-                label = "悬浮窗",
-                status = if (overlay) "已允许" else "未允许",
-                tone = if (overlay) ChipTone.OK else ChipTone.NEUTRAL,
-                onClick = { onOpenCapability(Capability.OVERLAY) },
-                reason = snapshot.reasons[Capability.OVERLAY],
-            )
-        }
-        // 「本机理论可达最高档」：环境提示逐条显示（Android 15 受限设置 / 16 高级保护）
-        snapshot.environmentNotes.forEach { note ->
-            Text(
-                text = note,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
