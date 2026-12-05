@@ -11,7 +11,8 @@ package com.abyss.tools.core.common
  *  - 功能放行一律走超集判定 `required ⊆ capabilities`，档位标签不参与。
  *
  * 歧义定稿（ARC-011 FR-003）：
- *  - ultra 不隐含无障碍：ULTRA = SHIZUKU ∧ DHIZUKU ∧ DEVICE_ADMIN；
+ *  - ultra 是严格最高档，需同时具备无障碍：ULTRA = SHIZUKU ∧ ACCESSIBILITY
+ *    ∧ DHIZUKU ∧ DEVICE_ADMIN（MAX 的严格超集，杜绝「ultra 比 max 少一项」倒挂）；
  *  - max 不要求 INSTALL_UNKNOWN（缺失时 UI 提示「待补 1 项」）；
  *  - 「设备管理员」= 本 App DeviceAdminReceiver 已激活；Dhizuku 提供端
  *    是否为 DeviceOwner 由 DHIZUKU_ACTIVE 的探测交叉验证表达。
@@ -79,7 +80,7 @@ enum class PrivilegeTier(
     ADVANCED("进阶用户", "开启无障碍"),
     SENIOR("高级用户", "Shizuku 已授权"),
     ABYSS_MAX("abyss-max", "Shizuku + 无障碍"),
-    ABYSS_ULTRA("abyss-ultra", "Shizuku + Dhizuku + 设备管理员"),
+    ABYSS_ULTRA("abyss-ultra", "Shizuku + 无障碍 + Dhizuku + 设备管理员"),
 }
 
 /** Shizuku 侧的展示性事实：官方 API 不提供「活跃变体」，一律只作 hint。 */
@@ -153,6 +154,7 @@ object TierCalculator {
         PrivilegeTier.ABYSS_MAX to setOf(Capability.SHIZUKU_SHELL, Capability.ACCESSIBILITY),
         PrivilegeTier.ABYSS_ULTRA to setOf(
             Capability.SHIZUKU_SHELL,
+            Capability.ACCESSIBILITY,
             Capability.DHIZUKU_ACTIVE,
             Capability.DEVICE_ADMIN_ACTIVE,
         ),

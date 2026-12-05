@@ -2,6 +2,7 @@ package com.abyss.tools.feature.blueprint
 
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShellResult
+import com.abyss.tools.core.shell.ShizukuCommands
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -185,7 +186,7 @@ class BlueprintEngineTest {
     @Test
     fun `SHELL 超时记为失败并中断`() = runTest {
         val gateway = FakeGateway {
-            delay(60_000) // 真实 IO 线程上的挂起；withTimeout(1s) 按墙钟计
+            delay(60_000) // 真实 IO 线程上的挂起；引擎背板（1s 预算 + 2s grace）按墙钟计
             Result.success(ShellResult(exitCode = 0, stdout = "late", stderr = ""))
         }
         val run = BlueprintEngine.execute(
@@ -324,5 +325,149 @@ class BlueprintEngineTest {
         assertTrue("startedAt 应落在执行窗口内", run.startedAt in before..after)
         assertTrue(run.totalMs >= 0)
         assertTrue(run.success)
+    }
+
+    // ── FIND-01：SHELL 占位符二阶注入防护 ───────────────────────────────
+
+    @Test
+    fun `prev_output 含 shell 元字符时按需引用阻止二阶注入`() = runTest {
+        val injection = "x'; id; reboot #"
+        val gateway = FakeGateway { command ->
+            if (command == "settings get global airplane_mode_on") {
+                Result.success(ShellResult(exitCode = 0, stdout = injection, stderr = ""))
+            } else {
+                Result.success(ShellResult(exitCode = 0, stdout = "", stderr = ""))
+            }
+        }
+        val run = BlueprintEngine.execute(
+            manifestOf(
+                BlueprintStep(type = StepType.SHELL, content = "settings get global airplane_mode_on"),
+                BlueprintStep(type = StepType.SHELL, content = "echo {prev_output}"),
+            ),
+            gateway,
+        )
+
+        assertTrue(run.success)
+        // 注入载荷整体被单引号包裹（唯一可靠 sh 引用形态）—— 分号 / # 均被中和
+        assertEquals("echo " + ShizukuCommands.shellQuote(injection), gateway.commands[1])
+    }
+
+    @Test
+    fun `命名变量含 shell 元字符时同样按需引用`() = runTest {
+        val gateway = okGateway()
+        BlueprintEngine.execute(
+            manifestOf(
+                BlueprintStep(type = StepType.SET, content = "", variable = "evil", value = "a b; rm -rf /"),
+                BlueprintStep(type = StepType.SHELL, content = "echo {evil}"),
+            ),
+            gateway,
+        )
+
+        assertEquals(
+            "echo " + ShizukuCommands.shellQuote("a b; rm -rf /"),
+            gateway.commands.single(),
+        )
+    }
+
+    @Test
+    fun `安全 token 占位符原样保留（既有命令形态零变化）`() = runTest {
+        val gateway = okGateway()
+        BlueprintEngine.execute(
+            manifestOf(
+                BlueprintStep(type = StepType.SET, content = "", variable = "pkg", value = "com.demo.app"),
+                BlueprintStep(type = StepType.SHELL, content = "pm clear {pkg}"),
+            ),
+            gateway,
+        )
+
+        assertEquals("pm clear com.demo.app", gateway.commands.single())
+    }
+
+    // ── FIND-02/03：成功判定收口（超时 / 流放弃 / 截断）──────────────────
+
+    @Test
+    fun `看门狗超时 timedOut 判失败（即使 exitCode 0）`() = runTest {
+        val gateway = FakeGateway {
+            Result.success(ShellResult(exitCode = 0, stdout = "late", stderr = "", timedOut = true))
+        }
+        val run = BlueprintEngine.execute(
+            manifestOf(BlueprintStep(type = StepType.SHELL, content = "cmd")),
+            gateway,
+        )
+
+        assertFalse(run.success)
+        assertFalse(run.results[0].ok)
+        assertTrue(run.results[0].message.orEmpty().contains("超时"))
+    }
+
+    @Test
+    fun `流放弃 streamAbandoned 判失败`() = runTest {
+        val gateway = FakeGateway {
+            Result.success(
+                ShellResult(
+                    exitCode = 0, stdout = "partial", stderr = "",
+                    truncated = true, streamAbandoned = true,
+                ),
+            )
+        }
+        val run = BlueprintEngine.execute(
+            manifestOf(BlueprintStep(type = StepType.SHELL, content = "cmd")),
+            gateway,
+        )
+
+        assertFalse(run.success)
+        assertFalse(run.results[0].ok)
+        assertTrue(run.results[0].message.orEmpty().contains("放弃"))
+    }
+
+    @Test
+    fun `输出截断时 successProbe 不可信判失败`() = runTest {
+        val gateway = FakeGateway {
+            Result.success(ShellResult(exitCode = 0, stdout = "enabled", stderr = "", truncated = true))
+        }
+        val run = BlueprintEngine.execute(
+            manifestOf(
+                BlueprintStep(type = StepType.SHELL, content = "svc wifi enable", successProbe = "enabled"),
+            ),
+            gateway,
+        )
+
+        assertFalse(run.success)
+        assertTrue(run.results[0].message.orEmpty().contains("successProbe"))
+    }
+
+    // ── FIND-04：步骤超时预算透传网关 ───────────────────────────────────
+
+    @Test
+    fun `SHELL 步骤超时预算透传给网关`() = runTest {
+        val seen = mutableListOf<Long>()
+        val gateway = object : ShellGateway {
+            override suspend fun exec(command: String): Result<ShellResult> =
+                Result.success(ShellResult(exitCode = 0, stdout = "ok", stderr = ""))
+
+            override suspend fun exec(command: String, timeoutMs: Long): Result<ShellResult> {
+                seen += timeoutMs
+                return exec(command)
+            }
+        }
+        BlueprintEngine.execute(
+            manifestOf(BlueprintStep(type = StepType.SHELL, content = "cmd", timeoutSeconds = 7)),
+            gateway,
+        )
+
+        assertEquals(listOf(7_000L), seen)
+    }
+
+    // ── FIND-10：空链不判成功 ───────────────────────────────────────────
+
+    @Test
+    fun `空步骤蓝图不判成功`() = runTest {
+        val run = BlueprintEngine.execute(
+            BlueprintManifest(id = "empty", name = "空蓝图", steps = emptyList()),
+            okGateway(),
+        )
+
+        assertFalse("空链无成功凭据（fail-closed）", run.success)
+        assertTrue(run.results.isEmpty())
     }
 }

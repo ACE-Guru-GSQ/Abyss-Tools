@@ -10,7 +10,8 @@ import org.junit.Test
  * ARC-011 档位判定与能力集合语义（纯 JVM）。
  *
  * 重点断言两处「不许倒挂」：
- *  - ultra 缺无障碍仍是 ultra（ultra 不隐含无障碍，ARC-011 FR-003）；
+ *  - ultra 是 max 的严格超集：Shizuku+无障碍+Dhizuku+设备管理员 才是 ultra，
+ *    缺无障碍即回落（不再出现「ultra 比 max 少一项」的等级倒挂，ARC-011 FR-003）；
  *  - max 缺 INSTALL_UNKNOWN 仍是 max（特殊授权不升档也不降档）。
  */
 class PrivilegeTierTest {
@@ -51,20 +52,37 @@ class PrivilegeTierTest {
     }
 
     @Test
-    fun `ultra 三项齐全为 abyss-ultra 即使缺无障碍`() {
+    fun `ultra 四项齐全含无障碍为 abyss-ultra`() {
+        val s = snapshot(
+            Capability.SHIZUKU_SHELL,
+            Capability.ACCESSIBILITY,
+            Capability.DHIZUKU_ACTIVE,
+            Capability.DEVICE_ADMIN_ACTIVE,
+        )
+        assertEquals(PrivilegeTier.ABYSS_ULTRA, s.tier)
+    }
+
+    @Test
+    fun `ultra 缺无障碍回落 Shizuku 档而非 ultra`() {
+        // ultra = max 的严格超集：Shizuku+Dhizuku+设备管理员 但缺无障碍 → 不达 ultra，
+        // 也不达 max（max 需无障碍）→ 只到「高级用户」，杜绝等级倒挂。
         val s = snapshot(
             Capability.SHIZUKU_SHELL,
             Capability.DHIZUKU_ACTIVE,
             Capability.DEVICE_ADMIN_ACTIVE,
         )
-        assertEquals(PrivilegeTier.ABYSS_ULTRA, s.tier)
+        assertEquals(PrivilegeTier.SENIOR, s.tier)
         assertFalse(s.has(Capability.ACCESSIBILITY))
     }
 
     @Test
-    fun `ultra 缺设备管理员回落到 Shizuku 档而非 ultra`() {
-        val s = snapshot(Capability.SHIZUKU_SHELL, Capability.DHIZUKU_ACTIVE)
-        assertEquals(PrivilegeTier.SENIOR, s.tier)
+    fun `ultra 缺设备管理员回落 abyss-max 档`() {
+        val s = snapshot(
+            Capability.SHIZUKU_SHELL,
+            Capability.ACCESSIBILITY,
+            Capability.DHIZUKU_ACTIVE,
+        )
+        assertEquals(PrivilegeTier.ABYSS_MAX, s.tier)
     }
 
     @Test
@@ -94,7 +112,14 @@ class PrivilegeTierTest {
         )
         assertEquals(
             PrivilegeTier.ABYSS_ULTRA,
-            TierCalculator.minimumTier(setOf(Capability.SHIZUKU_SHELL, Capability.DHIZUKU_ACTIVE, Capability.DEVICE_ADMIN_ACTIVE)),
+            TierCalculator.minimumTier(
+                setOf(
+                    Capability.SHIZUKU_SHELL,
+                    Capability.ACCESSIBILITY,
+                    Capability.DHIZUKU_ACTIVE,
+                    Capability.DEVICE_ADMIN_ACTIVE,
+                ),
+            ),
         )
         assertEquals(PrivilegeTier.SENIOR, TierCalculator.minimumTier(setOf(Capability.SHIZUKU_SHELL, Capability.INSTALL_UNKNOWN)))
     }
@@ -113,7 +138,14 @@ class PrivilegeTierTest {
         val (next, missing) = requireNotNull(snapshot(Capability.ACCESSIBILITY).toNextTier)
         assertEquals(PrivilegeTier.SENIOR, next)
         assertEquals(setOf(Capability.SHIZUKU_SHELL), missing)
-        assertNull(snapshot(Capability.SHIZUKU_SHELL, Capability.DHIZUKU_ACTIVE, Capability.DEVICE_ADMIN_ACTIVE).toNextTier)
+        assertNull(
+            snapshot(
+                Capability.SHIZUKU_SHELL,
+                Capability.ACCESSIBILITY,
+                Capability.DHIZUKU_ACTIVE,
+                Capability.DEVICE_ADMIN_ACTIVE,
+            ).toNextTier,
+        )
     }
 
     @Test

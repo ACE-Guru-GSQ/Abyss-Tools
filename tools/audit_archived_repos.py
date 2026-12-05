@@ -39,25 +39,81 @@ API_BASE = "https://api.github.com/repos/abyss-tool"
 RAW_BASE = "https://raw.githubusercontent.com/abyss-tool"
 
 # ── HUB-014 漂移台账（2026-11-27 实测登记；原值 = 归档时只读快照）──────
+# 每仓登记两项实测原值：`repo` 与 `patch_channel`（补丁资产通道 URL，
+# 末段 patches/index.json）—— 后者此前只靠 repo 前缀推导、未显式留痕，
+# 补丁资产一旦指向旧 owner 无从逐字追溯（FIND-08）。显式登记后由本脚本
+# 逐条比对实测值（N-ENG-009 FR-004 原值留痕）。
 # drift=True 的 6 仓 repo/patchChannel 仍为 Ultra-Guru 旧组织前缀 ——
 # 归档仓不可修改，治理 = 台账留痕（N-ENG-009 FR-001「或显式标注为历史
 # 只读快照」路径）+ 本脚本持续审计防再漂移。
 LEDGER: dict[str, dict[str, object]] = {
     # v0.2.0 七仓内置化归档（六仓漂移 + disguise 干净）
-    "abyss-plugin-app-manager": {"repo": "Ultra-Guru/abyss-plugin-app-manager", "drift": True},
-    "abyss-plugin-shizuku-kit": {"repo": "Ultra-Guru/abyss-plugin-shizuku-kit", "drift": True},
-    "abyss-plugin-automation": {"repo": "Ultra-Guru/abyss-plugin-automation", "drift": True},
-    "abyss-plugin-island": {"repo": "Ultra-Guru/abyss-plugin-island", "drift": True},
-    "abyss-plugin-wallpaper": {"repo": "Ultra-Guru/abyss-plugin-wallpaper", "drift": True},
-    "abyss-plugin-qr-craft": {"repo": "Ultra-Guru/abyss-plugin-qr-craft", "drift": True},
-    "abyss-plugin-disguise": {"repo": "abyss-tool/abyss-plugin-disguise", "drift": False},
+    "abyss-plugin-app-manager": {
+        "repo": "Ultra-Guru/abyss-plugin-app-manager",
+        "patch_channel": "https://raw.githubusercontent.com/Ultra-Guru/abyss-plugin-app-manager/main/patches/index.json",
+        "drift": True,
+    },
+    "abyss-plugin-shizuku-kit": {
+        "repo": "Ultra-Guru/abyss-plugin-shizuku-kit",
+        "patch_channel": "https://raw.githubusercontent.com/Ultra-Guru/abyss-plugin-shizuku-kit/main/patches/index.json",
+        "drift": True,
+    },
+    "abyss-plugin-automation": {
+        "repo": "Ultra-Guru/abyss-plugin-automation",
+        "patch_channel": "https://raw.githubusercontent.com/Ultra-Guru/abyss-plugin-automation/main/patches/index.json",
+        "drift": True,
+    },
+    "abyss-plugin-island": {
+        "repo": "Ultra-Guru/abyss-plugin-island",
+        "patch_channel": "https://raw.githubusercontent.com/Ultra-Guru/abyss-plugin-island/main/patches/index.json",
+        "drift": True,
+    },
+    "abyss-plugin-wallpaper": {
+        "repo": "Ultra-Guru/abyss-plugin-wallpaper",
+        "patch_channel": "https://raw.githubusercontent.com/Ultra-Guru/abyss-plugin-wallpaper/main/patches/index.json",
+        "drift": True,
+    },
+    "abyss-plugin-qr-craft": {
+        "repo": "Ultra-Guru/abyss-plugin-qr-craft",
+        "patch_channel": "https://raw.githubusercontent.com/Ultra-Guru/abyss-plugin-qr-craft/main/patches/index.json",
+        "drift": True,
+    },
+    "abyss-plugin-disguise": {
+        "repo": "abyss-tool/abyss-plugin-disguise",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-disguise/main/patches/index.json",
+        "drift": False,
+    },
     # v0.8.0 大内置化六仓归档（均已更正为 abyss-tool 组织）
-    "abyss-plugin-terminal": {"repo": "abyss-tool/abyss-plugin-terminal", "drift": False},
-    "abyss-plugin-python-lab": {"repo": "abyss-tool/abyss-plugin-python-lab", "drift": False},
-    "abyss-plugin-sandbox": {"repo": "abyss-tool/abyss-plugin-sandbox", "drift": False},
-    "abyss-plugin-media-lab": {"repo": "abyss-tool/abyss-plugin-media-lab", "drift": False},
-    "abyss-plugin-network-guard": {"repo": "abyss-tool/abyss-plugin-network-guard", "drift": False},
-    "abyss-plugin-backup": {"repo": "abyss-tool/abyss-plugin-backup", "drift": False},
+    "abyss-plugin-terminal": {
+        "repo": "abyss-tool/abyss-plugin-terminal",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-terminal/main/patches/index.json",
+        "drift": False,
+    },
+    "abyss-plugin-python-lab": {
+        "repo": "abyss-tool/abyss-plugin-python-lab",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-python-lab/main/patches/index.json",
+        "drift": False,
+    },
+    "abyss-plugin-sandbox": {
+        "repo": "abyss-tool/abyss-plugin-sandbox",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-sandbox/main/patches/index.json",
+        "drift": False,
+    },
+    "abyss-plugin-media-lab": {
+        "repo": "abyss-tool/abyss-plugin-media-lab",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-media-lab/main/patches/index.json",
+        "drift": False,
+    },
+    "abyss-plugin-network-guard": {
+        "repo": "abyss-tool/abyss-plugin-network-guard",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-network-guard/main/patches/index.json",
+        "drift": False,
+    },
+    "abyss-plugin-backup": {
+        "repo": "abyss-tool/abyss-plugin-backup",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-backup/main/patches/index.json",
+        "drift": False,
+    },
 }
 
 errors: list[str] = []
@@ -95,6 +151,12 @@ def check_ledger_vs_spec() -> None:
         expected = f"`{entry['repo']}`"
         if entry["drift"] and expected not in text:
             fail(f"HUB-014 台账未登记 {name} 的 repo 原值 {entry['repo']!r}（FR-004 原值留痕）")
+        expected_channel = f"`{entry['patch_channel']}`"
+        if entry["drift"] and expected_channel not in text:
+            fail(
+                f"HUB-014 台账未登记 {name} 的 patchChannel 原值 "
+                f"{entry['patch_channel']!r}（FR-004 补丁资产原值留痕）"
+            )
 
 
 def check_manifest_snapshot() -> None:

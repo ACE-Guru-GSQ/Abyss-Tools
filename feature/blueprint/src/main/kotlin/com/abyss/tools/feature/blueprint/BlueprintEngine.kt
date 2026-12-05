@@ -1,6 +1,8 @@
 package com.abyss.tools.feature.blueprint
 
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.ShellResult
+import com.abyss.tools.core.shell.ShizukuCommands
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
@@ -40,13 +42,24 @@ data class BlueprintRun(
 )
 
 /**
+ * SHELL 占位符「安全 token」判据（FIND-01）：整串全为惰性字符则原样保留
+ * （保持既有命令形态），含 shell 元字符（空格 / 引号 / 美元符 / 分号 / 换行 …）
+ * 才单引号引用 —— 阻断「上一步 stdout 被当代码拼进 sh -c」的二阶注入。
+ *
+ * 文件级私有（嵌套类 ExecState 可直接引用；object 实例成员嵌套类不可见）。
+ */
+private val SHELL_BARE_SAFE_TOKEN = Regex("[A-Za-z0-9._/:-]+")
+
+/**
  * 蓝图执行引擎（纯 suspend 编排，零 Android 依赖 —— 可单测）。
  *
  * 步骤语义：
- *  - SHELL → gateway.exec(content)（Shizuku adb shell 上下文）。成功判定：
- *    exitCode == 0 且（successProbe 为空，或 stdout 包含 successProbe）。
- *    执行包裹 withContext(Dispatchers.IO) + withTimeout(timeoutSeconds)：
- *    通道异常 / 超时均记为失败（人话原因），continueOnFailure 决定是否中断整链；
+ *  - SHELL → gateway.exec(content, timeoutSeconds)（Shizuku adb shell 上下文）。
+ *    成功判定 = ShellResult.isSuccess（退出码 0 且未超时、未流放弃）且
+ *    （successProbe 为空，或输出完整且 stdout 含 successProbe）。超时预算
+ *    同时下发网关看门狗（进程按预算被杀），引擎 withTimeout 只作背板；
+ *    通道异常 / 超时 / 输出不完整均记为失败（人话原因），continueOnFailure
+ *    决定是否中断整链；
  *  - TOAST → 恒成功（message = 文案，UI 层负责真正的 Toast 展示）；
  *  - DELAY → content 毫秒数 delay 后恒成功（非法毫秒 → 该步失败，fail-closed）；
  *  - SET / IF / GOTO / REPEAT / CALL → N-BP-001（v0.10.22）：
@@ -58,8 +71,10 @@ data class BlueprintRun(
  *    · CALL：经 resolver 解析目标蓝图同上下文内联执行（变量 / prev_output /
  *      结果列表共享；子帧步骤的 StepResult.blueprintId 标注归属蓝图）。
  *
- * 变量替换（{prev_output} + 命名 {name}）：content / value / successProbe /
- * 条件操作数统一替换；未知占位符原样保留（可观察、不静默猜值）。
+ * 变量替换（{prev_output} + 命名 {name}）：TOAST / SET / successProbe /
+ * 条件操作数走数据面（原样替换）；SHELL 命令体走 substituteCommand
+ * （占位符值按需单引号引用，阻断二阶命令注入 —— FIND-01）。
+ * 未知占位符原样保留（可观察、不静默猜值）。
  *
  * 防失控（N-BP-001 FR-002/003）：全局步数预算 [MAX_TOTAL_STEPS]；CALL 深度
  * 上限 [MAX_CALL_DEPTH] + 调用栈循环引用检测 —— 触顶即中断整链并给人话原因。
@@ -78,6 +93,13 @@ object BlueprintEngine {
 
     /** N-BP-001：子蓝图调用深度上限。 */
     const val MAX_CALL_DEPTH = 5
+
+    /**
+     * SHELL 步骤超时背板（FIND-04）：网关看门狗按步骤预算强杀进程，引擎
+     * withTimeout 只多留这段兜底 —— 让网关的结构化 timedOut 结果优先落定，
+     * 同时不让引擎的短超时先于进程真被杀而「假超时」。
+     */
+    private const val SHELL_BACKSTOP_GRACE_MS = 2_000L
 
     /**
      * 条件的无上下文纯求值（单测 / 工具复用）：{var} 占位符按未知保留
@@ -118,7 +140,9 @@ object BlueprintEngine {
             blueprintId = manifest.id,
             startedAt = startedAt,
             totalMs = elapsedMs(startedNanos),
-            success = state.abort == null && state.results.all { it.ok },
+            success = state.abort == null &&
+                state.results.isNotEmpty() &&
+                state.results.all { it.ok },
             // 命名参数漏传会静默吃掉整份结果列表（默认 emptyList）—— 单测
             // 以 results[x] 断言逐条守护，缺一不可
             results = state.results.toList(),
@@ -333,6 +357,30 @@ object BlueprintEngine {
             return out
         }
 
+        /**
+         * SHELL 命令专用的占位符替换（FIND-01）：替换值按需单引号安全引用 ——
+         * 上一条命令的 stdout / 命名变量值是「数据」，绝不能以「代码」身份
+         * 拼进 `sh -c`（stdout 含分号 / 换行 / `$()` 时会成为新命令）。
+         *
+         * 与 [substitute]（数据面，原样替换）分离：TOAST / SET / successProbe /
+         * 条件比较仍走数据面 —— 引号只在命令构造期加，不改变比较与展示语义。
+         * 安全 token（包名 / 纯数字 / 路径等）原样保留，既有命令形态零变化。
+         */
+        fun substituteCommand(raw: String): String {
+            var out = raw
+            if (prevShellOutput != null && out.contains(PREV_OUTPUT_VAR)) {
+                out = out.replace(PREV_OUTPUT_VAR, quoteForShell(prevShellOutput!!))
+            }
+            for ((name, value) in variables) {
+                out = out.replace("{$name}", quoteForShell(value))
+            }
+            return out
+        }
+
+        /** 安全 token 原样；含 shell 元字符才单引号引用（shellQuote 唯一可靠形态）。 */
+        private fun quoteForShell(value: String): String =
+            if (SHELL_BARE_SAFE_TOKEN.matches(value)) value else ShizukuCommands.shellQuote(value)
+
         // ── 条件求值（FR-002：纯数据比较，先替换后比较）────────────────
 
         fun evaluate(condition: BpCondition): Boolean {
@@ -374,31 +422,43 @@ object BlueprintEngine {
         // ── SHELL ─────────────────────────────────────────────────────────
 
         suspend fun runShellStep(index: Int, step: BlueprintStep, frame: String?): StepResult {
-            val command = substitute(step.content)
+            // FIND-01：命令面走安全替换（占位符值按需单引号引用），
+            // 数据面（successProbe 比较）仍走原样替换。
+            val command = substituteCommand(step.content)
             val probe = step.successProbe?.let(::substitute)
+            val budgetMs = step.timeoutSeconds.coerceAtLeast(1) * 1000L
             val startedNanos = System.nanoTime()
             return try {
                 // IO 在外、withTimeout 在内：超时计时与命令执行同在 IO 线程，
                 // 真实墙钟语义（调度器里无虚拟时钟，单测里也稳定可测）。
+                // FIND-04：超时预算同时下发给网关（看门狗按 budgetMs 强杀进程），
+                // 引擎 withTimeout 只多留 grace 作背板 —— 消除「引擎已判超时、
+                // 命令仍在服务端跑到默认 30 秒、副作用照落」的窗口。
                 val outcome = withContext(Dispatchers.IO) {
-                    withTimeout(step.timeoutSeconds.coerceAtLeast(1) * 1000L) {
-                        gateway.exec(command)
+                    withTimeout(budgetMs + SHELL_BACKSTOP_GRACE_MS) {
+                        gateway.exec(command, budgetMs)
                     }
                 }
                 outcome.fold(
                     onSuccess = { shell ->
-                        val exitOk = shell.exitCode == 0
-                        val probeOk = probe == null || shell.stdout.contains(probe)
+                        // FIND-02/03：成功 = isSuccess（退出码 0 且未超时、未流放弃）
+                        // 且 successProbe 在「输出完整」时才可信。
+                        val exitOk = shell.isSuccess
+                        val complete = !shell.truncated && !shell.streamAbandoned
+                        val probeOk = probe == null || (complete && shell.stdout.contains(probe))
+                        val ok = exitOk && probeOk
                         // 变量捕获（N-BP-001）：stdout 存入命名变量
                         step.variable?.let { name -> variables[name] = shell.stdout }
                         StepResult(
                             index = index,
                             type = StepType.SHELL,
-                            ok = exitOk && probeOk,
+                            ok = ok,
                             exitCode = shell.exitCode,
                             stdout = shell.stdout,
                             stderr = shell.stderr,
-                            message = if (exitOk && probeOk) null else shellFailureMessage(exitOk, probeOk),
+                            message = if (ok) null else shellFailureMessage(
+                                shell, exitOk, probeOk, probe != null, complete,
+                            ),
                             elapsedMs = elapsedMs(startedNanos),
                             blueprintId = frame,
                         )
@@ -462,11 +522,29 @@ object BlueprintEngine {
             }
         }
 
-        private fun shellFailureMessage(exitOk: Boolean, probeOk: Boolean): String = buildString {
-            if (!exitOk) append("命令退出码非 0（失败）")
+        private fun shellFailureMessage(
+            shell: ShellResult,
+            exitOk: Boolean,
+            probeOk: Boolean,
+            hasProbe: Boolean,
+            complete: Boolean,
+        ): String = buildString {
+            // 超时 / 流放弃优先于「退出码非 0」—— 后者的退出码在两种情形下都不可信
+            if (shell.timedOut) append("命令超时被看门狗强杀（退出码不可信，判失败）")
+            if (shell.streamAbandoned) {
+                if (isNotEmpty()) append("；")
+                append("输出流被放弃（不完整，判失败）")
+            }
+            if (!exitOk && !shell.timedOut && !shell.streamAbandoned) {
+                if (isNotEmpty()) append("；")
+                append("命令退出码非 0（失败）")
+            }
             if (!probeOk) {
                 if (isNotEmpty()) append("；")
-                append("输出中未探测到成功标记（successProbe）")
+                append(
+                    if (hasProbe && !complete) "输出被截断，无法确认成功标记（successProbe）"
+                    else "输出中未探测到成功标记（successProbe）",
+                )
             }
         }
 

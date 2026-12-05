@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.shell.ShizukuShellGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +68,16 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             channelFailureRun(manifest, e.message ?: e.javaClass.simpleName)
         }
-        store.appendRun(run)
+        // FIND-09：落盘失败（磁盘满 / runs.json 损坏）不得静默吞掉 ——
+        // 记诊断日志，避免「整轮执行记录丢失且诊断无痕」。
+        store.appendRun(run).onFailure { e ->
+            DiagnosticsLog.error(
+                DiagnosticsLog.Kind.GENERAL,
+                "blueprint-schedule",
+                "定时执行记录落盘失败（蓝图 $blueprintId）：" +
+                    (e.message ?: e.javaClass.simpleName),
+            )
+        }
 
         // 重排下一次：schedule 已被关闭 / 蓝图已删 → 不再排，闹钟链自然结束
         // （v0.9.0：双模式 —— 间隔 now+N / 每日按 SchedulePlanner 折算今天或明天）

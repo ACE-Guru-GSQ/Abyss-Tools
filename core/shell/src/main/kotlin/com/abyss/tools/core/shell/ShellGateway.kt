@@ -23,18 +23,30 @@ data class ShellResult(
      * 流放弃：进程退出后读取线程未在有界时间内收尾（孙进程继承管道等
      * 极端场景）。该流的输出不完整（同时 truncated=true），不得当完整
      * 成功消费（B-08：原实现返回 truncated=false 的空文本 = fail-open）。
+     * FIND-03（v0.10.25）：[isSuccess] 同步排除该位 —— 此前只排除 timedOut，
+     * 「不得当完整成功消费」的注释承诺与实现相悖。
      */
     val streamAbandoned: Boolean = false,
 ) {
-    val isSuccess: Boolean get() = exitCode == 0 && !timedOut
+    val isSuccess: Boolean get() = exitCode == 0 && !timedOut && !streamAbandoned
 }
 
 /** Shizuku 不可用（未运行 / 未授权）时的人话错误 —— UI 直接展示。 */
 class ShizukuUnavailableException(message: String) : IllegalStateException(message)
 
-fun interface ShellGateway {
+interface ShellGateway {
     /** 在 adb shell 上下文执行单条命令（sh -c），返回 stdout/stderr/退出码。 */
     suspend fun exec(command: String): Result<ShellResult>
+
+    /**
+     * 带单次硬超时（毫秒）的执行：[timeoutMs] 由调用方按语义给出（如蓝图
+     * 步骤的 timeoutSeconds），网关看门狗据此强杀进程 —— 让「调用方判定
+     * 超时」与「进程真被杀」对齐，消除「调用方已收工、命令仍在服务端跑到
+     * 默认 30 秒、副作用照落」的窗口（FIND-04）。
+     *
+     * 默认忽略该参数、退化为 [exec]（不支持按次超时的实现无需改动）。
+     */
+    suspend fun exec(command: String, timeoutMs: Long): Result<ShellResult> = exec(command)
 }
 
 /** 把 [Result] 失败归一为人话摘要（伪装页面的错误条消费）。 */

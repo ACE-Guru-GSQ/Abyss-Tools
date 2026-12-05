@@ -10,7 +10,8 @@ import org.junit.Test
  * 旧实现 ShellResult 无 timedOut/streamAbandoned 字段，且 isSuccess 只看
  * exitCode —— 看门狗强杀 / 流放弃被当成功（fail-open）。新语义：
  *  - timedOut=true → isSuccess 恒 false（超时 ≠ 成功，SHL-003/005）；
- *  - streamAbandoned=true → 输出不完整（同时 truncated=true）。
+ *  - streamAbandoned=true → 输出不完整（同时 truncated=true），isSuccess
+ *    同步为 false（FIND-03）。
  */
 class ShellResultSemanticsTest {
 
@@ -39,9 +40,18 @@ class ShellResultSemanticsTest {
         )
         assertTrue(r.truncated)
         assertTrue(r.streamAbandoned)
-        // 进程退出码 0 但流被放弃：成功位仍为 true（进程确实正常退出），
-        // 但消费方必须读 truncated/streamAbandoned 判定输出完整性 ——
-        // 定时任务以 isSuccess 判成功时，输出完整性位由调用侧另行裁决。
+        // FIND-03（v0.10.25）：流放弃 = 输出不完整，isSuccess 必须排除该位
+        //（此前只排除 timedOut，「不得当完整成功消费」的注释承诺与实现相悖）。
+        assertFalse(r.isSuccess)
+    }
+
+    @Test
+    fun `truncated without abandonment keeps isSuccess`() {
+        // 截断但读取线程正常收尾：进程确实成功，输出完整性由消费侧另行裁决
+        val r = ShellResult(exitCode = 0, stdout = "partial", stderr = "", truncated = true)
+        assertTrue(r.truncated)
+        assertFalse(r.streamAbandoned)
+        assertTrue(r.isSuccess)
     }
 
     @Test

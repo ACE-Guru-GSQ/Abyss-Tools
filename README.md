@@ -22,7 +22,7 @@
 深渊工具是一个「主壳轻、能力重」的 Android 超级工具箱框架。**v0.2 起承载形态定型为三分法，v0.3 伪装四件套落地，v0.4 内置工具全部真实功能页，v0.8.0 大内置化 + M3 全面进化，v0.9.0「引力场」组件银河 + 隐私与管控：**
 
 - **除构建器外全部内置且真实可用**（v0.8.0 大内置化）：应用管理器 / Shizuku 工具箱 / 任务蓝图（v0.9.0 双模式调度：间隔循环 + 每日定时 TimePicker）/ 自动化编排 / 灵动岛悬浮球 / 动态壁纸 / 二维码工坊 / 伪装四件套（机型·电量·信号·定位）+ **原六个重型插件全部并入主壳** —— 终端（Shizuku adb shell 真实执行）/ 脚本实验室（Shell+Python）/ 隔离空间（多用户双开）/ 媒体实验室（MediaMuxer 无重编码）/ 流量审计（netstats 画像）/ 备份迁移（APK 库 + zip 引擎），外加**系统控制中心**（v0.9.0 四域：显示 / 电源 / 授权总管 / **隐私与管控** —— 权限审计 / 敏感操作记录 / Doze 白名单 / 流量策略）与**组件工坊**（v0.9.0 组件银河：黑洞时钟 + 引力电池 + 星轨日历 + 深渊引力仪）；
-- **只有「自带完整引擎」的能力才做成插件**（v0.8.0 分界收紧）：应用构建器（旗舰）/ 病毒拦截 / 虚拟机 —— 独立仓库、独立 CI、独立补丁通道，可声明**独立 Shizuku 授权**；
+- **只有「自带完整引擎」的能力才做成插件**（v0.8.0 分界收紧）：应用构建器（旗舰）/ 病毒拦截 / Linux 运行环境 —— 独立仓库、独立 CI、独立补丁通道，可声明**独立 Shizuku 授权**；
 - **M3 全面落地**：十五级字阶 + 形状阶梯 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；
 - **更新体系**采用双仓库模式：开发仓（本仓库）→ 发布仓（[Abyss-Tools-Release](https://github.com/abyss-tool/Abyss-Tools-Release)，`version.json` / `patches.json` / `changelog.json`）→ 客户端增量补丁。
 
@@ -76,7 +76,7 @@
 | [abyss-tool/Abyss-Tools](https://github.com/abyss-tool/Abyss-Tools) | 开发仓库：源码 + CI 门禁 + **内置工具实现**（本仓库） |
 | [abyss-tool/Abyss-Tools-Release](https://github.com/abyss-tool/Abyss-Tools-Release) | 发布仓库：version.json / patches.json / changelog.json + Releases 资产 |
 | [abyss-tool/Abyss-Plugins](https://github.com/abyss-tool/Abyss-Plugins) | 插件中心：plugins.json 索引 + 插件规范 |
-| [abyss-tool/abyss-plugin-*](https://github.com/abyss-tool/Abyss-Plugins) × 3 | 三个引擎级插件仓库（**应用构建器** / **病毒拦截（新）** / **虚拟机（新）**） |
+| [abyss-tool/abyss-plugin-*](https://github.com/abyss-tool/Abyss-Plugins) × 3 | 三个引擎级插件仓库（**应用构建器** / **病毒拦截（新）** / **Linux 运行环境**） |
 
 > v0.2 内置化重构：`abyss-plugin-{app-manager, shizuku-kit, automation, island, wallpaper, qr-craft}` 六仓已归档；v0.3 伪装内置化：`abyss-plugin-disguise` 亦归档；**v0.8.0 大内置化：`abyss-plugin-{terminal, python-lab, sandbox, media-lab, network-guard, backup}` 六仓全部归档** —— 终端 / 脚本 / 隔离空间 / 媒体 / 流量审计 / 备份迁移以真实功能页并入主壳（Shizuku / 多用户 / MediaMuxer / netstats / zip 引擎），插件位次让给真正的引擎级能力（病毒拦截 / 虚拟机）。
 

@@ -297,20 +297,24 @@ object ShizukuMonitor {
  *  - 每条流 [maxStreamBytes] 字节上限（截断并如实上报 truncated，
  *    绝不无界读入内存）；截断后继续排空剩余流（B-17，防子进程管道
  *    写阻塞到看门狗强杀）；
- *  - 看门狗线程在 [timeoutMs] 后强杀进程 —— process.waitFor() 由此获得
- *    真实上界（协程取消打不断的阻塞 IO，靠 destroy 兑底）；触发即
- *    [ShellResult.timedOut]（B-08：超时 ≠ 成功，isSuccess 恒 false）；
+ *  - 看门狗线程在 [defaultTimeoutMs]（或调用方按次指定的 timeoutMs）后强杀
+ *    进程 —— process.waitFor() 由此获得真实上界（协程取消打不断的阻塞 IO，
+ *    靠 destroy 兑底）；触发即 [ShellResult.timedOut]（B-08：超时 ≠ 成功，
+ *    isSuccess 恒 false）；
  *  - 读取线程 join 有界：流被孙进程继承等极端场景下放弃该流（守护
  *    线程不阻进程退出），结果如实标注 —— [ShellResult.streamAbandoned]
  *    且截断位为 true（B-08：旧实现返回 truncated=false 空文本 =
  *    fail-open，注释承诺与实现相悖）。
  */
 class ShizukuShellGateway(
-    private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    private val defaultTimeoutMs: Long = DEFAULT_TIMEOUT_MS,
     private val maxStreamBytes: Int = MAX_STREAM_BYTES,
 ) : ShellGateway {
 
     override suspend fun exec(command: String): Result<ShellResult> =
+        exec(command, defaultTimeoutMs)
+
+    override suspend fun exec(command: String, timeoutMs: Long): Result<ShellResult> =
         withContext(Dispatchers.IO) {
             runCatching {
                 if (!Shizuku.pingBinder()) {
@@ -331,7 +335,7 @@ class ShizukuShellGateway(
                 val process: IRemoteProcess =
                     service.newProcess(arrayOf("sh", "-c", command), null, null)
                 try {
-                    runWithGuards(process)
+                    runWithGuards(process, timeoutMs)
                 } finally {
                     runCatching { process.destroy() }
                 }
@@ -339,7 +343,7 @@ class ShizukuShellGateway(
         }
 
     /** 并发读双流 + 看门狗超时 + 有界 join + 超时/放弃如实上报（B-08）。 */
-    private fun runWithGuards(process: IRemoteProcess): ShellResult {
+    private fun runWithGuards(process: IRemoteProcess, timeoutMs: Long): ShellResult {
         val stdoutReader = CappedFdReader(process.inputStream, "abyss-sh-stdout")
         val stderrReader = CappedFdReader(process.errorStream, "abyss-sh-stderr")
         stdoutReader.start()
