@@ -695,7 +695,7 @@ private fun SandboxCard(
  * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
  */
 @Composable
-private private fun ShizukuGateCard(
+private fun ShizukuGateCard(
     shizukuStatus: ShizukuStatus,
     @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
