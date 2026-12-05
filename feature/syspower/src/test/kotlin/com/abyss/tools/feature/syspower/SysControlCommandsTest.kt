@@ -284,4 +284,74 @@ class SysControlCommandsTest {
         assertNull(journal.undoLast())
         assertEquals(emptyList<SysAction>(), journal.entries())
     }
+
+    // ── 性能域（v0.11.0）──────────────────────────────────────────────
+
+    @Test
+    fun `device_config 缓存进程命令形态与取值域封顶`() {
+        assertEquals(
+            "device_config get activity_manager max_cached_processes",
+            DeviceConfigCommands.readMaxCachedProcesses(),
+        )
+        assertEquals(
+            "device_config put activity_manager max_cached_processes 64",
+            DeviceConfigCommands.setMaxCachedProcesses(64),
+        )
+        assertEquals(
+            "device_config delete activity_manager max_cached_processes",
+            DeviceConfigCommands.resetMaxCachedProcesses(),
+        )
+        assertEquals(64, DeviceConfigCommands.parseMaxCachedProcesses("64"))
+        assertNull(DeviceConfigCommands.parseMaxCachedProcesses("null"))
+        assertNull(DeviceConfigCommands.parseMaxCachedProcesses(""))
+        // 极端值就地拒绝（Android 14 已知缺陷防线：封顶 128 / 下限 16）
+        assertThrows(IllegalArgumentException::class.java) {
+            DeviceConfigCommands.setMaxCachedProcesses(0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DeviceConfigCommands.setMaxCachedProcesses(4096)
+        }
+    }
+
+    @Test
+    fun `刷新率命令形态与合法域门禁`() {
+        assertEquals(
+            "settings put system peak_refresh_rate 120.0 && settings put system min_refresh_rate 120.0",
+            PerformanceCommands.setRefreshRates(120),
+        )
+        assertEquals("settings get system peak_refresh_rate", PerformanceCommands.readPeakRefreshRate())
+        assertEquals("settings get system min_refresh_rate", PerformanceCommands.readMinRefreshRate())
+        assertEquals(
+            "settings delete system peak_refresh_rate && settings delete system min_refresh_rate",
+            PerformanceCommands.resetRefreshRates(),
+        )
+        assertEquals(120f, PerformanceCommands.parseRefreshRate("120.0"))
+        assertNull(PerformanceCommands.parseRefreshRate("null"))
+        assertThrows(IllegalArgumentException::class.java) {
+            PerformanceCommands.setRefreshRates(0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            PerformanceCommands.setRefreshRates(1000)
+        }
+    }
+
+    @Test
+    fun `性能预设展开：性能档带逆动作 - 均衡档诚实弃权 - 省电档逆回默认`() {
+        val performance = PerformanceCommands.presetSteps(PerformanceCommands.Preset.PERFORMANCE)
+        assertEquals(2, performance.size)
+        assertTrue(performance[0].command.endsWith("animator_duration_scale 0"))
+        assertEquals("动画速度恢复 1x", performance[0].undo?.title)
+        assertTrue(performance[1].command.contains("peak_refresh_rate 240.0"))
+        assertEquals("刷新率回系统默认", performance[1].undo?.title)
+
+        val balanced = PerformanceCommands.presetSteps(PerformanceCommands.Preset.BALANCED)
+        assertEquals(3, balanced.size)
+        balanced.forEach { assertNull(it.undo) } // 均衡 = 回默认，逆动作不存在（诚实弃权）
+        assertTrue(balanced[1].command.startsWith("settings delete system peak_refresh_rate"))
+
+        val saver = PerformanceCommands.presetSteps(PerformanceCommands.Preset.SAVER)
+        assertEquals(2, saver.size)
+        assertEquals("settings put global low_power 1", saver[1].command)
+        assertEquals("省电模式关", saver[1].undo?.title)
+    }
 }

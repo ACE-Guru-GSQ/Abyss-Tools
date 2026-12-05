@@ -50,8 +50,10 @@ import kotlinx.coroutines.launch
  * 能力说明（诚实边界）：
  *  - 生效范围 = 整个系统（任何 App 读 BatteryManager 都拿到伪装值）；
  *  - 「拔掉电源」用于压掉充电图标，否则充电动画会盖过等级显示；
+ *  - 充电源控制（v0.11.0）：未拔电时可伪装点亮 AC / USB 充电源（配合
+ *    「充电中」状态组成完整充电态；与拔电互斥 —— 拔电优先）；
  *  - 「持续保持」启动守护服务周期重申伪装值 —— 定制 ROM 回写真实
- *    电量时自动压回，系统显示恒为伪装值；
+ *    电量时自动压回，系统显示恒为伪装值；守护读数连续偏离会如实上报；
  *  - 「恢复真实电量」= 停守护 + dumpsys battery reset，系统重新同步。
  */
 @Composable
@@ -75,6 +77,8 @@ fun BatterySpoofScreen(
     var level by remember { mutableStateOf(settings.batteryLevel.toFloat()) }
     var status by remember { mutableStateOf(settings.batteryStatus) }
     var unplug by remember { mutableStateOf(settings.batteryUnplug) }
+    var ac by remember { mutableStateOf(settings.batteryAc) }
+    var usb by remember { mutableStateOf(settings.batteryUsb) }
     var guard by remember { mutableStateOf(settings.batteryGuard) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
@@ -268,6 +272,28 @@ fun BatterySpoofScreen(
                         }
                         Switch(checked = unplug, onCheckedChange = { unplug = it })
                     }
+                    if (!unplug) {
+                        // 充电源控制（拔电时隐藏：两者互斥，拔电优先）
+                        Spacer(Modifier.size(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "伪装 AC 充电源",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            Switch(checked = ac, onCheckedChange = { ac = it })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "伪装 USB 充电源",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                            Switch(checked = usb, onCheckedChange = { usb = it })
+                        }
+                    }
                     Spacer(Modifier.size(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -278,6 +304,24 @@ fun BatterySpoofScreen(
                             // UI-001：守护服务说明段删除 —— 标题即语义
                         }
                         Switch(checked = guard, onCheckedChange = { guard = it })
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "重启后自动恢复",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = "开机后等 Shizuku 就绪再重申伪装值（最多重试 3 次）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.batteryRestoreOnBoot,
+                            onCheckedChange = { settings.batteryRestoreOnBoot = it },
+                        )
                     }
                 }
             }
@@ -293,14 +337,19 @@ fun BatterySpoofScreen(
                             val commands = buildList {
                                 add(BatteryCommands.setLevel(targetLevel))
                                 add(BatteryCommands.setStatus(status))
-                                if (unplug) add(BatteryCommands.unplug())
+                                if (unplug) {
+                                    add(BatteryCommands.unplug())
+                                } else {
+                                    add(BatteryCommands.setAc(ac))
+                                    add(BatteryCommands.setUsb(usb))
+                                }
                             }
                             run(*commands.toTypedArray()) { ok, detail ->
                                 feedbackError = !ok
                                 feedback = if (ok) {
                                     (if (guardRunning) "伪装值已更新" else "电量伪装已生效") +
                                         "：${targetLevel}% · ${status.label}" +
-                                        (if (unplug) " · 已拔电" else "") +
+                                        (if (unplug) " · 已拔电" else " · 充电源已写入") +
                                         (if (guard) " · 守护中" else "")
                                 } else {
                                     "应用失败（Shizuku 未就绪或系统拒绝）"
@@ -310,9 +359,12 @@ fun BatterySpoofScreen(
                                     settings.batteryLevel = targetLevel
                                     settings.batteryStatus = status
                                     settings.batteryUnplug = unplug
+                                    settings.batteryAc = ac
+                                    settings.batteryUsb = usb
                                     settings.batteryGuard = guard
+                                    settings.batterySpoofActive = true
                                     if (guard) {
-                                        BatteryGuardService.start(context, targetLevel, status, unplug)
+                                        BatteryGuardService.start(context, targetLevel, status, unplug, ac, usb)
                                         guardRunning = true
                                     } else {
                                         BatteryGuardService.stop(context)
@@ -346,6 +398,7 @@ fun BatterySpoofScreen(
                                 } else {
                                     "恢复失败"
                                 }
+                                if (ok) settings.batterySpoofActive = false
                                 feedbackDetail = detail.ifBlank { null }
                                 if (ok) systemShowsSpoofed = null
                                 scope.launch {

@@ -76,6 +76,30 @@ class ShizukuCommandsTest {
         assertNull(snapshot.powered)
     }
 
+    @Test
+    fun `充电源命令形态 - 点亮与幂等归零双向`() {
+        assertEquals("dumpsys battery set ac 1", BatteryCommands.setAc(true))
+        assertEquals("dumpsys battery set ac 0", BatteryCommands.setAc(false))
+        assertEquals("dumpsys battery set usb 1", BatteryCommands.setUsb(true))
+        assertEquals("dumpsys battery set usb 0", BatteryCommands.setUsb(false))
+    }
+
+    @Test
+    fun `解析 AC 与 USB 充电源行并兜底统一 powered`() {
+        val dump = """
+            Current Battery Service state:
+              AC powered: false
+              USB powered: true
+              status: 2
+              level: 60
+        """.trimIndent()
+        val snapshot = BatteryCommands.parseSnapshot(dump)
+        assertEquals(false, snapshot.acPowered)
+        assertEquals(true, snapshot.usbPowered)
+        // 新版无统一 powered 字段：USB 在供 → 兜底推 true（仅推 true，不猜 false）
+        assertEquals(true, snapshot.powered)
+    }
+
     // ── 信号伪装 ──────────────────────────────────────────────────────
 
     @Test

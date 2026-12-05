@@ -70,8 +70,12 @@ object ServiceRegistry {
      */
     val mirrorRouter = MirrorRouter()
 
-    /** 伪装四件套 / 内置工具的系统级指令通道（Shizuku adb shell 上下文）。 */
-    val shellGateway: ShellGateway = ShizukuShellGateway()
+    /**
+     * 伪装四件套 / 内置工具的系统级指令通道（Shizuku adb shell 上下文）。
+     * v0.11.0：取 core:shell 的进程级共享实例（含并发闸门）—— 前台守护服务
+     * 与 UI 页面共享同一闸门，防后台批量动作挤占交互命令。
+     */
+    val shellGateway: ShellGateway = ShizukuShellGateway.shared
 
     /** 伪装四件套的本地状态（用户上次的伪装配置）。 */
     lateinit var disguiseSettings: DisguiseSettings

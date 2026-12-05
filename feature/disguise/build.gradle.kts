@@ -43,4 +43,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+
+    // v0.11.0：DisguiseBootPolicy 决策内核纯 JVM 单测（模块首个测试源集）。
+    testImplementation(libs.junit)
 }

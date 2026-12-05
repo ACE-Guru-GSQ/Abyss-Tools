@@ -26,7 +26,7 @@
 - **M3 全面落地**：十五级字阶 + 形状阶梯 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；
 - **更新体系**采用双仓库模式：开发仓（本仓库）→ 发布仓（[Abyss-Tools-Release](https://github.com/abyss-tool/Abyss-Tools-Release)，`version.json` / `patches.json` / `changelog.json`）→ 客户端增量补丁。
 
-> 当前版本 **v0.10.0 / versionCode 46**（`AppInfo.kt` 单一事实源）：v0.9.0「引力场」→ v0.9.6 规格全集落库 → v0.9.9 清单验签 + 诊断 + 工程门禁 → v0.9.16 更新链可观测 → v0.9.18 病毒拦截三件套 → v0.9.22 UI-001 文案精简 + 深挖缺陷批 → **v0.10.0 M1 里程碑收官**：通道清单 detached 签名闭环 / RELEASE_TOKEN 最小权限 / 三插件首个可用切片 / 诊断中心 / 发布说明门禁 / N-ENG-001 本地可复现门禁 / N-ENG-009 归档仓漂移治理 —— M1 全部交付判据达成，见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。
+> 当前版本 **v0.11.0 / versionCode 71**（`AppInfo.kt` 单一事实源）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。
 
 ## 主界面框架
 
@@ -65,7 +65,7 @@
 | `:core:plugin` | 插件框架：中心索引 / 安装器 / 插件补丁通道 |
 | `:core:shell` | Shizuku 执行层：adb shell 网关 + 指令编排（可单测）|
 | `:plugin-sdk:plugin-api` | 插件契约（宿主 ↔ 插件共享 ABI） |
-| `:feature:*` | dashboard / navhub / plugins / **disguise（伪装四件套）** / **onboarding（新手引导）** / settings / **appmgr（应用管理器）** / **shizukukit（Shizuku 工具箱）** / **qrcraft（二维码工坊）** / **blueprint（任务蓝图 + 自动化，v0.9 双模式调度）** / **island（灵动岛悬浮球）** / **wallpaper（动态壁纸）** / **terminal（内置终端）** / **scriptlab（脚本实验室）** / **sandbox（隔离空间）** / **media（媒体实验室）** / **netaudit（流量审计）** / **backup（备份迁移）** / **syspower（系统控制中心，v0.9 四域 + 隐私与管控）** / **widgets（组件工坊，v0.9 组件银河四成员）** |
+| `:feature:*` | dashboard / navhub / plugins / **disguise（伪装四件套）** / **onboarding（新手引导）** / settings / **appmgr（应用管理器）** / **shizukukit（Shizuku 工具箱）** / **qrcraft（二维码工坊）** / **blueprint（任务蓝图 + 自动化，v0.9 双模式调度）** / **island（灵动岛悬浮球）** / **wallpaper（动态壁纸）** / **terminal（内置终端，v0.10.24 VT/ANSI 渲染内核）** / **scriptlab（脚本实验室）** / **sandbox（隔离空间）** / **media（媒体实验室）** / **netaudit（流量审计）** / **backup（备份迁移）** / **battery（电池医生，耗电排行 / 后台收编 / 内存信息）** / **syspower（系统控制中心，v0.11 五页签 + 隐私与管控）** / **widgets（组件工坊，v0.9 组件银河四成员）** |
 
 详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
@@ -127,7 +127,8 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 - [x] **大内置化 + M3 全面进化**（v0.8.1「黑洞」）：六重型插件内置化（终端 / 脚本实验室 / 隔离空间 / 媒体实验室 / 流量审计 / 备份迁移，全部真实功能页）；插件中心收缩为三大引擎级插件（构建器 / 病毒拦截 / 虚拟机）；**系统控制中心**（授权总管 AppOps + pm grant/revoke + 显示 / 电源 / Doze）；**组件工坊**（黑洞动态时钟桌面组件 2×2 / 4×2 + 整分自续期重绘 + Compose 实时预览）；M3 完整规范（十五级字阶 / 形状阶梯 / 动态取色 Material You）
 - [x] **组件银河 + 隐私与管控 + M3 补全**（v0.9.0「引力场」）：组件工坊扩为四成员银河（黑洞时钟 + **引力电池**（吸积环电量刻度 + 充电喷流）+ **星轨日历**（行星公转一年）+ **深渊引力仪**（内存·存储双环），AbyssWidgetFamily 家族注册表一跳喂饱全部）；系统控制中心新增**隐私与管控**四面板（权限审计批量回收 / appops query-op 敏感操作记录 / Doze 白名单 / netpolicy 流量策略）+ 标签化四页签；任务蓝图**双模式调度**（每日定时 M3 TimePicker + SchedulePlanner 纯排程）；M3 组件真实落地（SearchBar / PullToRefreshBox / InputChip / TooltipBox / SnackbarHost）
 - [x] **M1 信任链 + 脚手架 + 诊断收官**（v0.10.0）：通道清单 detached 签名闭环（N-SEC-001）+ RELEASE_TOKEN 最小权限与轮换演练（N-SEC-002）+ 三插件首个可用切片（app-builder 瘦客户端 / virus-guard 判定管线 / linux 底座探测）+ 诊断中心（N-EXP-003）+ 发布说明质量门禁（N-ENG-010）+ Spec 驱动流程（N-ENG-008）+ 本地可复现门禁（N-ENG-001 · `tools/local_gate.sh`，CI 同源）+ 归档仓漂移治理（N-ENG-009 · HUB-014 台账 + `tools/audit_archived_repos.py` 审计入 CI）
-- [ ] **Phase 1b 终端深化**：伪终端渲染内核（VT/ANSI）+ 本地 bootstrap
+- [x] **Phase 1b 终端深化（前半，官方 #53 · v0.10.24 已落地）**：伪终端渲染内核（VT/ANSI 单元格矩阵，N-TERM-001）
+- [ ] **Phase 1b 终端深化（后半）**：本地 bootstrap + PTY 进程管理（N-TERM-002）
 - [ ] **Phase 2 任务系统与插件内核**：任务蓝图调用链 + DexClassLoader 插件加载
 - [ ] **Phase 3 硬核功能接入**：沙箱 Hook 层（机型档案消费方）/ Python 完整引擎
 - [ ] **Phase 4 完善与结项**：Web 控制台 / 设备管理器 / 图标伪装

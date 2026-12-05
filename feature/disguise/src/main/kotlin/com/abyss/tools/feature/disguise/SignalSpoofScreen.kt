@@ -466,6 +466,8 @@ fun SignalSpoofScreen(
                                     feedback = "Assertion已更新：${spec.summary}"
                                 }
                                 else -> {
+                                    // 事实位由服务生命周期维护（单写者纪律）——
+                                    // 通知栏「停止」/ 自停同样能准确清位。
                                     SignalOverlayService.start(context, spec)
                                     overlayRunning = true
                                     feedbackError = false
@@ -484,6 +486,7 @@ fun SignalSpoofScreen(
                     }
                     OutlinedButton(
                         onClick = {
+                            // 事实位由服务 onDestroy 清零（单写者纪律，见服务侧注释）。
                             SignalOverlayService.stop(context)
                             overlayRunning = false
                             feedbackError = false
@@ -492,6 +495,35 @@ fun SignalSpoofScreen(
                         enabled = overlayRunning,
                         modifier = Modifier.weight(1f),
                     ) { Text("停止并恢复") }
+                }
+            }
+
+            // ── 开机自动恢复（FEAT-027 FR-001，opt-in 默认关）────────────
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .padding(16.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "重启后自动恢复",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = "开机后等 Shizuku 就绪再拉起覆盖层（最多重试 3 次）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.signalRestoreOnBoot,
+                            onCheckedChange = { settings.signalRestoreOnBoot = it },
+                        )
+                    }
                 }
             }
 

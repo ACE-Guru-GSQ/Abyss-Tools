@@ -37,4 +37,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
+    // v0.11.0：ConcurrentShellGateway 并发闸门语义需要协程测试（runTest / async）。
+    testImplementation(libs.kotlinx.coroutines.test)
 }

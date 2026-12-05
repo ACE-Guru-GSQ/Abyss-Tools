@@ -38,6 +38,10 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- 伪装开机自动恢复（FEAT-027 FR-001，v0.11.0）：BOOT_COMPLETED 后按
+         用户 opt-in 恢复信号覆盖层 / 电量伪装（opt-in 默认关，诚实隐私立场） -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- Shizuku 兼容变体可见性（targetSdk 28 暂不受限，预留给未来升 target）：
          官方包名同时也是 Shevery / Shizuku-Next 等 fork 服务端 stub 的共用
          包名（替换安装关系）；Shevery / Shizuku+ 另有独立管理器 App。 -->
@@ -215,6 +219,17 @@
             android:name="com.abyss.tools.feature.guard.GuardSentinelService"
             android:exported="false"
             android:process=":shield" />
+
+        <!-- 伪装开机自动恢复（v0.11.0）：BOOT_COMPLETED → 延迟尝试闹钟；
+             exported=false —— 系统受保护广播可送达非导出接收器，自定义尝试
+             动作仅本 App 自发 PendingIntent 命中。 -->
+        <receiver
+            android:name="com.abyss.tools.feature.disguise.DisguiseBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- ARC-011 / FEAT-040（v0.10.2）：无障碍服务 —— 只做前台包名感知 +
              手势代点两类原语；isAccessibilityTool=false 如实声明（冒称会被

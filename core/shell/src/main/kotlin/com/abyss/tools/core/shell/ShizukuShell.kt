@@ -311,10 +311,14 @@ class ShizukuShellGateway(
     private val maxStreamBytes: Int = MAX_STREAM_BYTES,
 ) : ShellGateway {
 
+    /**
+     * 无选项通道：构造参数即护栏（历史默认 30s / 1MB），委托到选项通道。
+     * v0.11.0 起真正的入口是 [exec]（带 [ShellExecOptions]）。
+     */
     override suspend fun exec(command: String): Result<ShellResult> =
-        exec(command, defaultTimeoutMs)
+        exec(command, ShellExecOptions(timeoutMs = defaultTimeoutMs, maxStreamBytes = maxStreamBytes))
 
-    override suspend fun exec(command: String, timeoutMs: Long): Result<ShellResult> =
+    override suspend fun exec(command: String, options: ShellExecOptions): Result<ShellResult> =
         withContext(Dispatchers.IO) {
             runCatching {
                 if (!Shizuku.pingBinder()) {
@@ -335,7 +339,7 @@ class ShizukuShellGateway(
                 val process: IRemoteProcess =
                     service.newProcess(arrayOf("sh", "-c", command), null, null)
                 try {
-                    runWithGuards(process, timeoutMs)
+                    runWithGuards(process, options)
                 } finally {
                     runCatching { process.destroy() }
                 }
@@ -343,9 +347,9 @@ class ShizukuShellGateway(
         }
 
     /** 并发读双流 + 看门狗超时 + 有界 join + 超时/放弃如实上报（B-08）。 */
-    private fun runWithGuards(process: IRemoteProcess, timeoutMs: Long): ShellResult {
-        val stdoutReader = CappedFdReader(process.inputStream, "abyss-sh-stdout")
-        val stderrReader = CappedFdReader(process.errorStream, "abyss-sh-stderr")
+    private fun runWithGuards(process: IRemoteProcess, options: ShellExecOptions): ShellResult {
+        val stdoutReader = CappedFdReader(process.inputStream, "abyss-sh-stdout", options.maxStreamBytes)
+        val stderrReader = CappedFdReader(process.errorStream, "abyss-sh-stderr", options.maxStreamBytes)
         stdoutReader.start()
         stderrReader.start()
 
@@ -354,7 +358,7 @@ class ShizukuShellGateway(
         //（刚好在预算边缘完成）也按「跑满预算」如实上报，宁严勿漏。
         val watchdogFired = java.util.concurrent.atomic.AtomicBoolean(false)
         val watchdog = thread(isDaemon = true, name = "abyss-sh-watchdog") {
-            runCatching { Thread.sleep(timeoutMs) }
+            runCatching { Thread.sleep(options.timeoutMs) }
                 .onFailure { return@thread } // 正常完成被打断：不杀
             watchdogFired.set(true)
             runCatching { process.destroy() }
@@ -368,7 +372,7 @@ class ShizukuShellGateway(
             watchdog.interrupt()
         }
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-        val timedOut = watchdogFired.get() || elapsedMs >= timeoutMs
+        val timedOut = watchdogFired.get() || elapsedMs >= options.timeoutMs
 
         // 进程退出 → 流应 EOF；孙进程继承管道等极端场景给有界 join。
         // 放弃的流：truncated=true + streamAbandoned=true（B-08 语义）。
@@ -388,6 +392,7 @@ class ShizukuShellGateway(
     private inner class CappedFdReader(
         pfd: ParcelFileDescriptor?,
         name: String,
+        private val maxBytes: Int,
     ) : Thread(name) {
 
         private val latch = java.util.concurrent.CountDownLatch(1)
@@ -410,7 +415,7 @@ class ShizukuShellGateway(
                 pfd.use {
                     runCatching {
                         FileInputStream(it.fileDescriptor).let { input ->
-                            StreamGuards.readTextCapped(input, maxStreamBytes, closeStream = false)
+                            StreamGuards.readTextCapped(input, maxBytes, closeStream = false)
                         }
                     }.getOrDefault(CappedText("", false))
                 }
@@ -438,10 +443,20 @@ class ShizukuShellGateway(
 
     companion object {
         /** 命令硬超时：伪装命令 / 蓝图步骤的兜底上界（30s）。 */
-        const val DEFAULT_TIMEOUT_MS: Long = 30_000
+        const val DEFAULT_TIMEOUT_MS: Long = ShellExecOptions.DEFAULT_TIMEOUT_MS
 
         /** 单流上限：1 MB（dumpsys package 全量 ~ 数百 KB，截断即提示）。 */
-        const val MAX_STREAM_BYTES: Int = 1024 * 1024
+        const val MAX_STREAM_BYTES: Int = ShellExecOptions.DEFAULT_MAX_STREAM_BYTES
+
+        /**
+         * 进程级共享通道（v0.11.0）：ServiceRegistry（app 模块手动 DI）与
+         * 前台服务（电量守护等运行在 feature 模块、无法经 app DI 的场景）
+         * 共取此实例 —— 同一份并发闸门（[ConcurrentShellGateway]），防后台
+         * 守护重申风暴挤占 UI 命令。lazy 首取即建。
+         */
+        val shared: ShellGateway by lazy {
+            ConcurrentShellGateway(ShizukuShellGateway())
+        }
 
         /** 读取线程 join 上界（进程已退出后流的收尾时间）。 */
         private const val STREAM_JOIN_MS: Long = 3_000

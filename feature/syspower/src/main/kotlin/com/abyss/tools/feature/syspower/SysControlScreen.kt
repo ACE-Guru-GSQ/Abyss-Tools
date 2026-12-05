@@ -59,6 +59,14 @@ private val ANIM_OPTIONS: List<Pair<String, Float>> = listOf(
     "1x" to 1f,
 )
 
+/** 动画进阶档位（v0.11.0 扩充；FilterChip 行呈现，与主档位共用同一命令）。 */
+private val EXTENDED_ANIM_OPTIONS: List<Pair<String, Float>> = listOf(
+    "0.25x" to 0.25f,
+    "0.75x" to 0.75f,
+    "1.5x" to 1.5f,
+    "2x" to 2f,
+)
+
 /** 熄屏档位（秒）。 */
 private val TIMEOUT_OPTIONS: List<Pair<String, Int>> = listOf(
     "15秒" to 15,
@@ -86,13 +94,14 @@ private val SIZE_INPUT = Regex("^\\d{3,4}$")
 private val DENSITY_INPUT = Regex("^\\d{3}$")
 
 /**
- * 四域分页（M3 SegmentedButton）：显示 / 电源 / 授权 / 隐私与管控 ——
+ * 五域分页（M3 SegmentedButton）：显示 / 电源 / 性能 / 授权 / 隐私与管控 ——
  * 会话日志是全部页动作的撤销面，不随页签切换（始终在页尾）。选中页经
  * rememberSaveable 持久，旋转 / 重建不丢。
  */
 private enum class SysTab(val label: String) {
     DISPLAY("显示"),
     POWER("电源"),
+    PERFORMANCE("性能"),
     AUTH("授权"),
     PRIVACY("隐私管控"),
 }
@@ -110,13 +119,15 @@ private fun timeoutLabel(seconds: Int): String =
     TIMEOUT_OPTIONS.firstOrNull { it.second == seconds }?.first ?: "${seconds}s"
 
 /**
- * 系统控制中心 —— Shizuku 系统级通道的深度利用（显示 / 电源 / 授权 /
- * 隐私与管控四域，M3 SegmentedButton 分页）。
+ * 系统控制中心 —— Shizuku 系统级通道的深度利用（显示 / 电源 / 性能 /
+ * 授权 / 隐私与管控五域，M3 SegmentedButton 分页；v0.11.0 新增性能域）。
  *
  * 分区（对齐伪装四件套的「官方通道 + 诚实边界」纪律）：
  *  - 显示与外观：settings / cmd uimode 官方设置项，即时生效、重启保持；
  *  - 显示进阶（危险区）：wm size / density 覆写 —— 误设可致 UI 错乱，reset 可救；
- *  - 电源与性能：充电常亮位掩码 / 强制 Doze / 省电模式；
+ *  - 电源：充电常亮位掩码 / 强制 Doze / 省电模式；
+ *  - 性能（v0.11.0）：性能预设三档 / 刷新率（peak/min_refresh_rate）/
+ *    后台缓存进程上限（device_config，封顶 128）+ 动画进阶档位；
  *  - 授权总管：任意应用的敏感 AppOps 与运行时权限直改（adb 官方通道）；
  *  - 隐私与管控：权限审计 / 敏感操作记录 / Doze 白名单 / 流量策略。
  *
@@ -153,6 +164,10 @@ fun SysControlScreen(
     var customDensity by remember { mutableStateOf("") }
     var stayOnPlugged by remember { mutableStateOf<Boolean?>(null) }
     var lowPower by remember { mutableStateOf<Boolean?>(null) }
+    // v0.11.0 性能域（null = 未知：读取失败 / 未授权 —— 绝不猜）
+    var peakRate by remember { mutableStateOf<Float?>(null) }
+    var minRate by remember { mutableStateOf<Float?>(null) }
+    var maxCached by remember { mutableStateOf<Int?>(null) }
     var selectedApp by remember { mutableStateOf<InstalledAppInfo?>(null) }
     var journalRows by remember { mutableStateOf<List<Pair<SysAction, Boolean>>>(emptyList()) }
     var selectedTab by rememberSaveable { mutableStateOf(SysTab.DISPLAY) }
@@ -181,6 +196,9 @@ fun SysControlScreen(
         activeDensity = read(DisplayCommands.readDensity(), DisplayCommands::parseDensity)
         stayOnPlugged = read(PowerCommands.readStayOnWhilePlugged(), PowerCommands::parseStayOnFlag)
         lowPower = read(PowerCommands.readLowPower(), PowerCommands::parseLowPowerFlag)
+        peakRate = read(PerformanceCommands.readPeakRefreshRate(), PerformanceCommands::parseRefreshRate)
+        minRate = read(PerformanceCommands.readMinRefreshRate(), PerformanceCommands::parseRefreshRate)
+        maxCached = read(DeviceConfigCommands.readMaxCachedProcesses(), DeviceConfigCommands::parseMaxCachedProcesses)
     }
 
     /** 写动作统一尾曲：成功后刷日志 + 全量回读（拿系统真值，不信任乐观值）。 */
@@ -289,6 +307,56 @@ fun SysControlScreen(
         }
     }
 
+    // ── v0.11.0 性能域 ──────────────────────────────────────────────────
+
+    /** 旧值可恢复的条件：峰值/下限齐备且为整数值（浮点怪值诚实走 delete 兜底）。 */
+    fun refreshUndoOrNull(): SysAction? {
+        val peak = peakRate
+        val min = minRate
+        return if (peak != null && min != null && peak % 1f == 0f && min % 1f == 0f) {
+            SysAction("刷新率恢复 ${peak.toInt()}Hz", PerformanceCommands.setRefreshRates(peak.toInt()))
+        } else {
+            SysAction("刷新率回系统默认", PerformanceCommands.resetRefreshRates())
+        }
+    }
+
+    fun applyRefreshRate(hz: Int) = run(
+        "刷新率 ${hz}Hz",
+        PerformanceCommands.setRefreshRates(hz),
+        refreshUndoOrNull(),
+    )
+
+    fun applyRefreshAuto() = run(
+        "刷新率自适应（回系统默认）",
+        PerformanceCommands.resetRefreshRates(),
+        refreshUndoOrNull(),
+    )
+
+    fun applyMaxCached(value: Int) {
+        val undo = maxCached
+            ?.takeIf { it in DeviceConfigCommands.CACHED_MIN..DeviceConfigCommands.CACHED_MAX }
+            ?.let { SysAction("缓存进程上限恢复 $it", DeviceConfigCommands.setMaxCachedProcesses(it)) }
+            ?: SysAction("缓存进程恢复默认", DeviceConfigCommands.resetMaxCachedProcesses())
+        run("后台缓存进程上限 $value", DeviceConfigCommands.setMaxCachedProcesses(value), undo)
+    }
+
+    fun applyMaxCachedReset() {
+        val undo = maxCached
+            ?.takeIf { it in DeviceConfigCommands.CACHED_MIN..DeviceConfigCommands.CACHED_MAX }
+            ?.let { SysAction("缓存进程上限恢复 $it", DeviceConfigCommands.setMaxCachedProcesses(it)) }
+        run("后台缓存进程恢复默认", DeviceConfigCommands.resetMaxCachedProcesses(), undo)
+    }
+
+    /** 预设批量执行：逐条入日志可逐条撤销（executeAll：首败中断、已成功条目保留）。 */
+    fun applyPreset(preset: PerformanceCommands.Preset) {
+        val steps = PerformanceCommands.presetSteps(preset)
+        runner.executeAll(
+            scope,
+            steps.map { SysAction(it.title, it.command) to it.undo },
+            onDone = afterWrite,
+        )
+    }
+
     fun undoLastAction() {
         val undo = journal.undoLast()
         refreshJournal()
@@ -395,6 +463,44 @@ fun SysControlScreen(
                             onLowPowerChange = { applyLowPower(it) },
                             onForceDoze = { applyDoze(true) },
                             onUnforceDoze = { applyDoze(false) },
+                            busy = runner.busy,
+                        )
+                    }
+                }
+
+                SysTab.PERFORMANCE -> {
+                    item {
+                        SectionHeader(
+                            title = "性能预设（一键组合）",
+                        )
+                    }
+                    item {
+                        PerformancePresetCard(onPreset = { applyPreset(it) }, busy = runner.busy)
+                    }
+                    item {
+                        SectionHeader(
+                            title = "刷新率",
+                        )
+                    }
+                    item {
+                        RefreshRateCard(
+                            peakRate = peakRate,
+                            minRate = minRate,
+                            onSelect = { applyRefreshRate(it) },
+                            onAuto = { applyRefreshAuto() },
+                            busy = runner.busy,
+                        )
+                    }
+                    item {
+                        SectionHeader(
+                            title = "后台缓存进程上限（进阶）",
+                        )
+                    }
+                    item {
+                        CachedProcessesCard(
+                            maxCached = maxCached,
+                            onSelect = { applyMaxCached(it) },
+                            onReset = { applyMaxCachedReset() },
                             busy = runner.busy,
                         )
                     }
@@ -534,6 +640,17 @@ private fun DisplayAppearanceCard(
                     onClick = { onAnimScaleSelect(value) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = ANIM_OPTIONS.size),
                 ) { Text(label) }
+            }
+        }
+        Spacer(Modifier.size(6.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(EXTENDED_ANIM_OPTIONS) { (label, value) ->
+                FilterChip(
+                    selected = animScale == value,
+                    onClick = { onAnimScaleSelect(value) },
+                    label = { Text(label) },
+                    enabled = !busy,
+                )
             }
         }
         ListItem(
@@ -716,6 +833,112 @@ private fun PowerCard(
             trailingContent = {
                 Switch(checked = lowPower ?: false, onCheckedChange = onLowPowerChange, enabled = !busy)
             },
+        )
+    }
+}
+
+/** 性能预设卡：三档一键组合（批量执行逐项入日志，可逐条撤销）。 */
+@Composable
+private fun PerformancePresetCard(
+    onPreset: (PerformanceCommands.Preset) -> Unit,
+    busy: Boolean,
+) {
+    SectionCard {
+        PerformanceCommands.Preset.entries.forEachIndexed { index, preset ->
+            ListItem(
+                headlineContent = { Text(preset.label) },
+                supportingContent = { Text(preset.hint) },
+                trailingContent = {
+                    Button(onClick = { onPreset(preset) }, enabled = !busy) { Text("应用") }
+                },
+            )
+            if (index < PerformanceCommands.Preset.entries.lastIndex) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+        }
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = "组合动作逐条执行并记入会话日志，可逐条撤销（均衡档即系统默认）",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 刷新率卡：峰值/下限回显 + 60/90/120 档位与自适应（回系统默认）。 */
+@Composable
+private fun RefreshRateCard(
+    peakRate: Float?,
+    minRate: Float?,
+    onSelect: (Int) -> Unit,
+    onAuto: () -> Unit,
+    busy: Boolean,
+) {
+    SectionCard {
+        ListItem(
+            headlineContent = { Text("屏幕刷新率") },
+            supportingContent = {
+                Text(
+                    "当前峰值: ${peakRate?.toInt()?.toString() ?: "未知"} · " +
+                        "下限: ${minRate?.toInt()?.toString() ?: "未知"}",
+                )
+            },
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf(60, 90, 120)) { hz ->
+                FilterChip(
+                    selected = peakRate?.toInt() == hz,
+                    onClick = { onSelect(hz) },
+                    label = { Text("${hz}Hz") },
+                    enabled = !busy,
+                )
+            }
+            item {
+                AssistChip(onClick = onAuto, label = { Text("自适应") }, enabled = !busy)
+            }
+        }
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = "写入值超出面板支持时系统自动夹取，峰值 = 下限即锁定最高档",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 后台缓存进程卡（进阶）：device_config 官方通道，取值域保守封顶 128。 */
+@Composable
+private fun CachedProcessesCard(
+    maxCached: Int?,
+    onSelect: (Int) -> Unit,
+    onReset: () -> Unit,
+    busy: Boolean,
+) {
+    SectionCard {
+        ListItem(
+            headlineContent = { Text("后台缓存进程上限") },
+            supportingContent = {
+                Text("当前: ${maxCached?.toString() ?: "未知"} · AOSP 默认 ${DeviceConfigCommands.CACHED_DEFAULT}")
+            },
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf(DeviceConfigCommands.CACHED_DEFAULT, 64, DeviceConfigCommands.CACHED_MAX)) { value ->
+                FilterChip(
+                    selected = maxCached == value,
+                    onClick = { onSelect(value) },
+                    label = { Text("$value") },
+                    enabled = !busy,
+                )
+            }
+            item {
+                AssistChip(onClick = onReset, label = { Text("恢复默认") }, enabled = !busy)
+            }
+        }
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = "诚实边界：Google 服务同步可能回写该值，取值域封顶 128（极端值有系统风险）",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
