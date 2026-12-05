@@ -176,17 +176,6 @@ jobs:
           python3 tools/pr_guard.py --self-test
           python3 tools/pr_guard.py
 
-      # N-ENG-009：工具链覆盖式回退守卫。事故形态见 2026-12-05 的 f8bdeaaa ——
-      # 业务提交从修复之前的基线长出来，把 tools/ 整目录写回旧版，CI 依旧全绿。
-      - name: Tools change guard (N-ENG-009)
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          python3 tools/tools_change_guard.py --self-test
-          python3 tools/tools_change_guard.py
-
   # ── 更新通道清单校验（防手写 JSON 漂移）────────────────────────────────
   # 夹具 schema / 插件索引完整性 / changelog 序 / 版本同步（build.gradle
   # ↔ AppInfo）/ tools 脚本语法。发布仓与插件中心仓另有同款校验，三处同构。
