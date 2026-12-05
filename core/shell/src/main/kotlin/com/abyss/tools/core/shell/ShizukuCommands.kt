@@ -284,3 +284,104 @@ object OverlayCommands {
         }
     }
 }
+
+// ── 信号阈值覆盖（L1 高级实验：5G NR SSRSRP 门限改写，会话级，SHL-007）──────
+//
+// 分级定位（克隆研究 §五 + FEAT-030 诚实边界的延伸）：
+//  - L0 覆盖层（既有 FEAT-030）：改「所见」，免 Hook、停止即恢复 —— 仍是默认；
+//  - L1 本节：改 Telephony 门限表（system 表 KEY_5G_NR_SSRSRP_THRESHOLDS_INT_ARRAY
+//    与 KEY_INFLATE_SIGNAL_STRENGTH_BOOL），状态栏图标按新阈值重算格数 ——
+//    能补上 L0 的「锁屏 / 快捷面板不显示」缺口；会话级（重启失效，UI 明示）；
+//  - L2 Hook SystemUI：主线不可行（protected UID），不在本仓路线内。
+//
+// 强制约束（全部写进校验与 UI）：
+//  - 只对 Pixel / 类原生有效（OEM ROM 多不自读 AOSP key，写后回读即验）；
+//  - Android 16+ 安全补丁后 com.android.phone 对 persistent=true 抛
+//    SecurityException（PixelCarrierSettings PR #465 口径）→ API 36 起
+//    一律不落持久位（settings 写本身即会话级）；
+//  - 写后回读校验（fail-closed：回读不等于写入值 = 未生效，不猜）；
+//  - com.android.phone 存活探测命令见 [SignalThresholdCommands.checkPhoneAlive]。
+
+/** L1 阈值覆盖的裁决与回退策略（纯函数，可单测）。 */
+object SignalThresholdPolicy {
+
+    /** Android 16（API 36）起 persistent=true 会打崩 com.android.phone。 */
+    const val FORCE_PERSISTENT_FALSE_API = 36
+
+    /** 5G NR SSRSRP 默认门限（AOSP SignalThresholdInfo 常量口径）。 */
+    val DEFAULT_SSRSRP_THRESHOLDS: List<Int> = listOf(-110, -90, -80, -65)
+
+    /** 覆盖档：更低的门限 → 同样信号强度下显示更高格数。 */
+    val BOOSTED_SSRSRP_THRESHOLDS: List<Int> = listOf(-115, -105, -95, -85)
+
+    /** 阈值合法性：四元、严格升序、区间 [-140, -44]（3GPP RSRP 合法域）。 */
+    fun validateThresholds(values: List<Int>): Boolean =
+        values.size == 4 && values.zipWithNext().all { (a, b) -> a < b } &&
+            values.all { it in -140..-44 }
+
+    /**
+     * 是否允许 persistent=true 形态（Android 16 前唯一合法形态；
+     * 36+ 一律 false —— 安全补丁后 phone 进程异步崩，无从恢复）。
+     */
+    fun allowPersistentTrue(sdkInt: Int): Boolean = sdkInt < FORCE_PERSISTENT_FALSE_API
+}
+
+/** L1 阈值覆盖的指令编排（纯 Kotlin，零 Android 依赖 —— 可单测）。 */
+object SignalThresholdCommands {
+
+    private const val KEY_SSRSRP = "5g_nr_ssrsrp_thresholds_int_array"
+    private const val KEY_INFLATE = "inflate_signal_strength"
+
+    /** 门限 int array 的 settings 序列化形态：`[a,b,c,d]`（逗号分隔）。 */
+    fun formatThresholds(values: List<Int>): String =
+        values.joinToString(",", prefix = "[", postfix = "]")
+
+    /** 解析 settings 回读值：`[a, b, c, d]` / `[a,b,c,d]` → List；坏值 null（不猜）。 */
+    fun parseThresholds(output: String): List<Int>? {
+        val text = output.trim()
+        if (!text.startsWith("[") || !text.endsWith("]")) return null
+        return runCatching {
+            text.removePrefix("[").removeSuffix("]").split(",").map { it.trim().toInt() }
+        }.getOrNull()?.takeIf { it.size == 4 }
+    }
+
+    /** 写 5G NR SSRSRP 门限（system 表；settings 写入本身即会话级，不落持久位）。 */
+    fun setSsrsrpThresholds(values: List<Int>): String {
+        require(SignalThresholdPolicy.validateThresholds(values)) { "非法门限序列：$values" }
+        return "settings put system $KEY_SSRSRP ${formatThresholds(values)}"
+    }
+
+    /** 读当前 5G NR SSRSRP 门限（回读校验用）。 */
+    fun readSsrsrpThresholds(): String = "settings get system $KEY_SSRSRP"
+
+    /** 恢复默认门限（删除用户覆写项，回退出厂值 —— 与 device_name 恢复同语义）。 */
+    fun resetSsrsrpThresholds(): String = "settings delete system $KEY_SSRSRP"
+
+    /** KEY_INFLATE_SIGNAL_STRENGTH_BOOL 的显式开 / 关。 */
+    fun setInflateSignalStrength(enable: Boolean): String =
+        "settings put system $KEY_INFLATE ${if (enable) 1 else 0}"
+
+    fun readInflateSignalStrength(): String = "settings get system $KEY_INFLATE"
+
+    fun resetInflateSignalStrength(): String = "settings delete system $KEY_INFLATE"
+
+    /** settings get 的 0/1 解析（与 SignalCommands.parseSettingFlag 同纪律）。 */
+    fun parseFlag(output: String): Boolean? = when (output.trim()) {
+        "1", "true" -> true
+        "0", "false" -> false
+        else -> null
+    }
+
+    /**
+     * 写后回读裁决：写入值与回读值逐项相等才判生效（fail-closed；
+     * OEM ROM 不读 AOSP key 时回读 null / 旧值 → 未生效，不猜）。
+     */
+    fun verifyApplied(written: List<Int>, readBack: List<Int>?): Boolean =
+        readBack == written
+
+    /** com.android.phone 存活探测（写后安全监测）。 */
+    fun checkPhoneAlive(): String = "pidof com.android.phone"
+
+    /** pidof 输出 → 是否存活（空输出 = 进程不在 = 高危，UI 立即告警）。 */
+    fun parseProcessAlive(output: String): Boolean = output.trim().isNotEmpty()
+}

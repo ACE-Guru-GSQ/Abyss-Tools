@@ -498,6 +498,18 @@ fun SignalSpoofScreen(
                 }
             }
 
+            // ══ 1b. L1 阈值覆盖（SHL-007 高级实验：会话级门限改写）══════
+            item {
+                SectionHeader(title = "高级实验 · 信号阈值覆盖（L1）")
+            }
+            item {
+                ThresholdBoostCard(
+                    gateway = gateway,
+                    shizukuStatus = shizukuStatus,
+                    settings = settings,
+                )
+            }
+
             // ── 开机自动恢复（FEAT-027 FR-001，opt-in 默认关）────────────
             item {
                 Column(
@@ -719,3 +731,4 @@ private fun SwitchRow(
         Switch(checked = flag == true, onCheckedChange = { onToggle(it) })
     }
 }
+

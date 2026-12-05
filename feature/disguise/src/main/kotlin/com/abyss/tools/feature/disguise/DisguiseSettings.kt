@@ -305,6 +305,28 @@ class DisguiseSettings(context: Context) {
                 .apply()
         }
 
+    // ── L1 阈值覆盖（SHL-007：会话级高级实验，opt-in 默认关）────────────
+
+    private var _thresholdBoostEnabled by mutableStateOf(prefs.getBoolean(KEY_THRESHOLD_BOOST, false))
+
+    /** L1 阈值覆盖开关（opt-in 默认关；开关只控制入口可用性，生效以写后回读为准）。 */
+    var thresholdBoostEnabled: Boolean
+        get() = _thresholdBoostEnabled
+        set(value) {
+            _thresholdBoostEnabled = value
+            prefs.edit().putBoolean(KEY_THRESHOLD_BOOST, value).apply()
+        }
+
+    private var _thresholdApplied by mutableStateOf(prefs.getBoolean(KEY_THRESHOLD_APPLIED, false))
+
+    /** L1 门限「已写入且回读一致」落盘位（恢复默认即清；重启后置 false —— 会话级）。 */
+    var thresholdApplied: Boolean
+        get() = _thresholdApplied
+        set(value) {
+            _thresholdApplied = value
+            prefs.edit().putBoolean(KEY_THRESHOLD_APPLIED, value).apply()
+        }
+
     private companion object {
         const val KEY_BATTERY_LEVEL = "battery_level"
         const val KEY_BATTERY_STATUS = "battery_status"
@@ -338,6 +360,8 @@ class DisguiseSettings(context: Context) {
         const val KEY_SIGNAL_COVER = "signal_cover_enabled"
         const val KEY_SIGNAL_COVER_WIDTH = "signal_cover_width_dp"
         const val KEY_SIGNAL_THEME = "signal_icon_theme"
+        const val KEY_THRESHOLD_BOOST = "threshold_boost_enabled"
+        const val KEY_THRESHOLD_APPLIED = "threshold_applied"
 
         /** name 里的分隔符/换行剥掉（单行安全，解析零歧义）。 */
         fun encodeSpot(spot: SavedSpot): String =
