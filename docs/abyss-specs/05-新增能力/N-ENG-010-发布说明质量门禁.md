@@ -33,6 +33,7 @@
 | FR-003 | changelog.json 的 notes 与 markdown 必须语义一致且非空模板。 |
 | FR-004 | breaking 变更必须在要点首条显著标注。 |
 | FR-005 | CI 校验要点条数与空模板，失败阻断发布。 |
+| FR-006 | notes 任一条目（含列表项与非首行）不得以 GitHub 自动生成的合并消息开头（`Merge pull request #N …` / `Merge branch …` / `auto-merge …`）；正文里的功能描述（如「自动合并（auto-merge）开关」）不受限。 |
 
 > 纪律：每条 FR 必须至少被一条 AC 或一个自动化用例覆盖；下表 AC 为关键验收条件，完整覆盖关系由 `QA-008 需求追溯矩阵` 与 spec-lint 登记校验。需求变更需同步更新本文件与对应的测试夹具（`src/test/resources` 为通道契约镜像）。
 
@@ -56,6 +57,7 @@
 | 编号 | 验收条件 |
 |---|---|
 | AC-001 | 提交仅含「fix bugs」的发布要点时 CI 拒绝发布。 |
+| AC-002 | 以 `- Merge pull request #12 …` 作首条要点，或把 `Merge branch …` 放在第二条，门禁均拒绝并指到具体行号。 |
 
 > 验收方法：纯 JVM 单测（`./gradlew test`）/ CI 门禁脚本 / 真机回归清单（Android 15 与 16 各一台）/ 通道清单校验，按单元性质择一或组合。
 

@@ -8,8 +8,9 @@ N-ENG-010 发布说明质量门禁（M1, P0）。
   3. breaking change 必须出现在首条要点并显著标注（BREAKING / ⚠ / 不兼容 /
      升级注意）；
   4. notes 长度必须在 20 ~ 4000 字符之间；
-  5. notes 不得包含 GitHub 自动生成的合并消息关键词
-     （"Merge pull request" / "Merge branch" / "auto-merge"）。
+  5. notes 的任一条目不得以 GitHub 自动生成的合并消息开头
+     （"Merge pull request #N from …" / "Merge branch …" / "auto-merge …"），
+     列表项、非首行同样适用。
 
 返回码：
   0  → 合格
@@ -44,6 +45,22 @@ PR_TITLE_PATTERNS = [
     re.compile(r"^chore\(release\):", re.IGNORECASE),
     re.compile(r"^bump v?\d", re.IGNORECASE),
 ]
+
+# 规则 5「notes 不得包含 GitHub 自动生成的合并消息」—— 旧实现只在首行做
+# `^` 锚定匹配，于是两条真实绕过都整篇过门禁：
+#   A. '- Merge pull request #12 from a/b'   （行首 '-' 让 ^Merge 失配）
+#   B. 第二条要点写 'Merge branch main …'      （只看首行 / 只锚首行）
+# 现在：先剥掉 markdown 行首装饰（标题 / 列表 / 引用），再逐行扫全篇。
+# 锚定「行首」而非「全文包含」：GitHub 生成的合并消息恒以这些词开头，
+# 而「新增自动合并（auto-merge）开关」这类正常功能描述不会被误杀。
+MERGE_NOISE_PATTERNS = [
+    re.compile(r"^Merge (pull request|PR) #\d+", re.IGNORECASE),
+    re.compile(r"^Merge (remote-tracking )?branch\b", re.IGNORECASE),
+    re.compile(r"^auto-merge\b", re.IGNORECASE),
+]
+
+# 行首装饰：'## ' / '- ' / '1. ' / '> '，可叠加（如 '> - '）。
+LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s+)*")
 
 # B-05 精确化：只识别「声明形态」—— 原列表含裸 "不兼容"/"⚠"，
 # 描述性句子（如「防止静默拉到不兼容清单」「权限面板标注 ⚠ 会上传数据」）
@@ -89,6 +106,14 @@ def load_latest_from_changelog(path: Path) -> tuple[str, str]:
     return notes, version
 
 
+def stripped_lines(text: str) -> list[tuple[int, str]]:
+    """逐行剥掉 markdown 行首装饰，返回 (1-based 行号, 内容)。"""
+    return [
+        (no, LINE_PREFIX.sub("", line).strip())
+        for no, line in enumerate(text.splitlines(), 1)
+    ]
+
+
 def count_bullets(text: str) -> int:
     count = 0
     for line in text.splitlines():
@@ -114,13 +139,24 @@ def validate(notes: str, version: str) -> None:
     if len(n) > 4000:
         fail(f"v{version} 发布说明过长（{len(n)} 字符）：超过 4000 字符，请精简")
 
+    body = [(no, line) for no, line in stripped_lines(n) if line]
+    first_line = body[0][1] if body else ""
     for pat in PR_TITLE_PATTERNS:
-        if pat.search(n.splitlines()[0]):
+        if pat.search(first_line):
             fail(
                 f"v{version} 发布说明疑似直接使用 PR/合并提交标题："
-                f"'{n.splitlines()[0][:80]}'。N-ENG-010 要求至少 3 条要点，禁止"
+                f"'{first_line[:80]}'。N-ENG-010 要求至少 3 条要点，禁止"
                 f"用自动生成的合并信息作 notes。"
             )
+
+    # 规则 5：合并消息关键词全篇禁入（不限于首行，且先剥行首装饰）
+    for no, line in body:
+        for pat in MERGE_NOISE_PATTERNS:
+            if pat.search(line):
+                fail(
+                    f"v{version} 发布说明第 {no} 行含 GitHub 自动生成的合并消息："
+                    f"'{line[:80]}'。请改写为用户可感知的变更要点。"
+                )
 
     bullets = count_bullets(n)
     if bullets < 3:
