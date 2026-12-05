@@ -186,6 +186,75 @@ def scan(path: str, line_no: int, code: str) -> list[tuple[str, str]]:
     return violations
 
 
+# ── R6 工具链覆盖式回退（N-ENG-009）──────────────────────────────────────
+# 事故形态（2026-12-05 `f8bdeaaa`）：业务提交从**修复之前的基线**长出来，合入时把
+# `tools/` 整目录按旧内容写了回去 —— 一次改 33 文件、其中 7 个在 tools/、全部净删行。
+# 六处门禁修复与自测基线全被回退，而 CI 依旧全绿（旧门禁本来就该绿）。
+# 规则：tools/ 单文件净删 >= 30 行 → 必须显式说明（PR 正文 `tools-rewrite: <理由>`）；
+#       整文件删除同样必须带理由。阈值 30 取自历次门禁修复的真实体量
+#       （+35/−6 ~ +123/−333）：正常小改远低于此，覆盖式回退必然是大额净删。
+TOOLS_NET_DEL_THRESHOLD = 30
+TOOLS_REWRITE_RE = re.compile(r"^\s*tools-rewrite:\s*(\S.{5,})$", re.MULTILINE)
+BUSINESS_ROOTS = ("app/", "core/", "feature/", "plugin-")
+BUSINESS_SOURCE_SETS = ("/src/main/", "/src/androidMain/", "/src/jvmMain/")
+
+
+def diff_file_stats(diff_text: str) -> dict:
+    """unified diff → {path: {"add": n, "del": n, "deleted": bool}}。"""
+    files: dict = {}
+    current = None
+    for line in diff_text.splitlines():
+        if line.startswith("diff --git "):
+            m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
+            current = None
+            if m:
+                current = files.setdefault(m.group(2), {"add": 0, "del": 0, "deleted": False})
+            continue
+        if current is None:
+            continue
+        if line.startswith("deleted file mode"):
+            current["deleted"] = True
+        elif line.startswith("+++") or line.startswith("---"):
+            continue
+        elif line.startswith("+"):
+            current["add"] += 1
+        elif line.startswith("-"):
+            current["del"] += 1
+    return files
+
+
+def is_business_source(path: str) -> bool:
+    if not path.startswith(BUSINESS_ROOTS):
+        return False
+    if "/src/test/" in path or "/src/androidTest/" in path:
+        return False
+    return any(seg in path for seg in BUSINESS_SOURCE_SETS)
+
+
+def tools_regression(files: dict, body: str) -> list:
+    """R6：返回违规说明列表（空 = 通过）。"""
+    has_reason = bool(TOOLS_REWRITE_RE.search(body or ""))
+    biz = sorted(p for p in files if is_business_source(p))
+    out: list = []
+    for path, stat in sorted(files.items()):
+        if not path.startswith("tools/"):
+            continue
+        net_del = stat["del"] - stat["add"]
+        if stat["deleted"]:
+            if not has_reason:
+                out.append(f"{path}: 工具链文件被整文件删除，但 PR 正文没有 "
+                           "`tools-rewrite: <理由>`（工具链只应显式下线）")
+            continue
+        if net_del < TOOLS_NET_DEL_THRESHOLD or has_reason:
+            continue
+        mixed = (f"且本 PR 同时改动了业务源码（{'、'.join(biz[:3])}"
+                 f"{'…' if len(biz) > 3 else ''}）") if biz else "本 PR 只动工具链"
+        out.append(f"{path}: 净删 {net_del} 行（+{stat['add']}/−{stat['del']}），{mixed}。"
+                   "工具链大额删行须拆成独立 PR 并在正文写 `tools-rewrite: <理由>` —— "
+                   "覆盖式回退正是这么发生的")
+    return out
+
+
 def self_test() -> int:
     """规则回归自检:每条红线一个「必须报」+ 一个「不许报」样例。
 
@@ -252,10 +321,39 @@ def self_test() -> int:
             print(f"[self-test] ✗ 期望 {expect or '无违规'} 实际 {got}:({path})")
         else:
             print(f"[self-test] ✓ {expect or '无违规':<5} {path}")
+    # R6 工具链覆盖式回退：diff 级用例（净删阈值 / 业务混入 / 显式理由 / 整文件删除）
+    biz_path = "feature/x/src/main/kotlin/com/abyss/tools/feature/x/S.kt"
+    r6_cases = [
+        ("业务功能 PR 不碰工具链", {biz_path: {"add": 80, "del": 10, "deleted": False}}, "", False),
+        ("工具链小改（净删 5）", {"tools/pr_guard.py": {"add": 12, "del": 17, "deleted": False}}, "", False),
+        ("净删 29（阈值下）+ 业务改动",
+         {"tools/lang_budget.py": {"add": 2, "del": 31, "deleted": False},
+          biz_path: {"add": 9, "del": 1, "deleted": False}}, "", False),
+        ("净删 30（阈值上）+ 业务改动",
+         {"tools/lang_budget.py": {"add": 2, "del": 32, "deleted": False},
+          biz_path: {"add": 9, "del": 1, "deleted": False}}, "", True),
+        ("净删 210、只动工具链、无理由",
+         {"tools/ui_text_budget.py": {"add": 123, "del": 333, "deleted": False}}, "", True),
+        ("同上但带 tools-rewrite 理由",
+         {"tools/ui_text_budget.py": {"add": 123, "del": 333, "deleted": False}},
+         "refactor(tools): 重写\n\ntools-rewrite: 词法器重写，逐字节恢复自 f47dc6cb", False),
+        ("整文件删除、无理由", {"tools/spec_lint.py": {"add": 0, "del": 120, "deleted": True}}, "", True),
+        ("整文件删除、带理由", {"tools/spec_lint.py": {"add": 0, "del": 120, "deleted": True}},
+         "chore: 下线\n\ntools-rewrite: 该门禁已并入 spec_lint_v2，显式下线", False),
+        ("理由过短（<6 字符）视同未写",
+         {"tools/lang_budget.py": {"add": 2, "del": 40, "deleted": False}}, "tools-rewrite: 修", True),
+    ]
+    for name, stats, body, expect_red in r6_cases:
+        if bool(tools_regression(stats, body)) != expect_red:
+            failed += 1
+            print(f"[self-test] ✗ R6 {name}：期望{'红' if expect_red else '绿'}", file=sys.stderr)
+        else:
+            print(f"[self-test] ✓ R6 {name} → {'拦' if expect_red else '放'}")
+
     if failed:
         print(f"[self-test] ✗ R5 例不符 —— 规则回归失败", file=sys.stderr)
         return 1
-    print(f"[self-test] ✓ {len(cases) + len(path_cases)} 例全部符合预期")
+    print(f"[self-test] ✓ {len(cases) + len(path_cases) + len(r6_cases)} 例全部符合预期")
     return 0
 
 
@@ -313,6 +411,12 @@ def main(argv: list[str]) -> int:
     else:
         counts = {}
 
+    # R6：工具链覆盖式回退（需要 PR 正文，故走 env PR_BODY）
+    if diff_text is not None:
+        for msg in tools_regression(diff_file_stats(diff_text), os.environ.get("PR_BODY", "")):
+            counts["R6"] = counts.get("R6", 0) + 1
+            violations.append(f"::error::[pr-guard R6 工具链覆盖式回退] {msg}")
+
     if violations:
         print(f"[pr-guard] ✗ {len(violations)} 处红线违规:", file=sys.stderr)
         per_rule = " / ".join(f"{k}:{v}" for k, v in sorted(counts.items())) or "title"
@@ -322,7 +426,8 @@ def main(argv: list[str]) -> int:
         return 1
 
     print("[pr-guard] ✓ PR 红线扫描通过"
-          + ("(diff:死点击族/渠道 URL/SDK 整组/玻璃归口/语言目录)" if diff_text is not None else "(title-only)"))
+          + ("(diff:死点击族/渠道 URL/SDK 整组/玻璃归口/语言目录/工具链回退)"
+             if diff_text is not None else "(title-only)"))
     return 0
 
 

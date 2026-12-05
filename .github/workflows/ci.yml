@@ -168,11 +168,24 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          # R6 需要 PR 正文：`tools-rewrite: <理由>` 是工具链大额删行的免责通道
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           # 注释宣称「本地同款可跑 --self-test」，CI 也必须真跑一遍 ——
           # 否则自测写了却不执行，规则失灵仍会静默放行（空跑通过）。
           python3 tools/pr_guard.py --self-test
           python3 tools/pr_guard.py
+
+      # N-ENG-009：工具链覆盖式回退守卫。事故形态见 2026-12-05 的 f8bdeaaa ——
+      # 业务提交从修复之前的基线长出来，把 tools/ 整目录写回旧版，CI 依旧全绿。
+      - name: Tools change guard (N-ENG-009)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 tools/tools_change_guard.py --self-test
+          python3 tools/tools_change_guard.py
 
   # ── 更新通道清单校验（防手写 JSON 漂移）────────────────────────────────
   # 夹具 schema / 插件索引完整性 / changelog 序 / 版本同步（build.gradle
