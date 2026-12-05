@@ -34,6 +34,7 @@
 | FR-004 | breaking 变更必须在要点首条显著标注。 |
 | FR-005 | CI 校验要点条数与空模板，失败阻断发布。 |
 | FR-006 | notes 任一条目（含列表项与非首行）不得以 GitHub 自动生成的合并消息开头（`Merge pull request #N …` / `Merge branch …` / `auto-merge …`）；正文里的功能描述（如「自动合并（auto-merge）开关」）不受限。 |
+| FR-007 | auto-release 发布前若缺 `docs/release-notes/vX.md`，须就地生成一份 N-ENG-010 合规说明并并入版本推进提交（缺口不再随自动发布扩大）；生成器 `tools/gen_release_note.py` 自带 `--self-test`，产出前经发布侧同一门禁自校验，不合格拒写（fail-closed）。 |
 
 > 纪律：每条 FR 必须至少被一条 AC 或一个自动化用例覆盖；下表 AC 为关键验收条件，完整覆盖关系由 `QA-008 需求追溯矩阵` 与 spec-lint 登记校验。需求变更需同步更新本文件与对应的测试夹具（`src/test/resources` 为通道契约镜像）。
 
@@ -58,6 +59,7 @@
 |---|---|
 | AC-001 | 提交仅含「fix bugs」的发布要点时 CI 拒绝发布。 |
 | AC-002 | 以 `- Merge pull request #12 …` 作首条要点，或把 `Merge branch …` 放在第二条，门禁均拒绝并指到具体行号。 |
+| AC-003 | 缺说明版本自动发布后，主仓出现 `docs/release-notes/vX.md` 且通过 N-ENG-010；`gen_release_note.py --self-test` 覆盖「坏输入（合并消息 / 占位符）必被滤除」「产出必过门禁」双侧夹具。 |
 
 > 验收方法：纯 JVM 单测（`./gradlew test`）/ CI 门禁脚本 / 真机回归清单（Android 15 与 16 各一台）/ 通道清单校验，按单元性质择一或组合。
 
@@ -77,4 +79,5 @@
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 0.2 | 2026-11-27 | 状态同步：v0.9.19–v0.9.20 B-05 闭环（validate_release_notes.py 逐文件门禁入 CI + publish_release.py 发布侧 fail-closed 共用 notes_gate）；规格状态由「规划中」更正为「已实现」。 |
+| 0.3 | 2026-12-05 | 结构性收口 issue #116：新增 `tools/gen_release_note.py`（缺说明就地生成 + 产出前过门禁自校验 + `--self-test`），接进 auto-release 版本推进提交；缺口随自动发布不再扩大（FR-007 / AC-003）。 |
 

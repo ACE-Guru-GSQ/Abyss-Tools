@@ -47,8 +47,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          # 版本推进需要 push 回 main：fetch 深度足够 rebase 竞态
-          fetch-depth: 5
+          # 版本推进需要 push 回 main：fetch 深度足够 rebase 竞态；
+          # 深度 30 另供 tools/gen_release_note.py 抽取本版提交要点（缺说明自动落文件）
+          fetch-depth: 30
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -138,6 +139,9 @@ jobs:
       # 仅当与 AppInfo 现值不同才提交；提交后 APK 与通道版本恒一致。
       - name: Commit version bump to main
         id: bump
+        env:
+          # 经 env 传递合并提交 message，杜绝 shell 内插注入（与 Publish 步骤同约定）
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           APPINFO_FILE="core/common/src/main/kotlin/com/abyss/tools/core/common/AppInfo.kt"
           NEW_VERSION="${{ steps.version.outputs.version_name }}"
@@ -158,11 +162,30 @@ jobs:
             if [ -f "$README_FILE" ]; then
               sed -i -E "s|当前版本 \*\*v[0-9.]+ / versionCode [0-9]+\*\*|当前版本 **v$NEW_VERSION / versionCode $NEW_CODE**|" "$README_FILE"
             fi
+            # ── issue #116 结构性收口：本版缺 docs/release-notes/vX.md 时，就地
+            #     从提交历史生成一份 N-ENG-010 合规说明，并入本次版本推进提交 ——
+            #     缺口不再随自动发布扩大（生成器自带 --self-test，产出前自校验）。
+            NOTES_FILE="docs/release-notes/v$NEW_VERSION.md"
+            if [ ! -f "$NOTES_FILE" ]; then
+              mkdir -p docs/release-notes
+              git log --pretty=format:%s -n 50 > "$RUNNER_TEMP/auto_note_subjects.txt"
+              if python3 tools/gen_release_note.py \
+                   --version "$NEW_VERSION" --version-code "$NEW_CODE" \
+                   --subjects "$RUNNER_TEMP/auto_note_subjects.txt" \
+                   --head-message "$HEAD_COMMIT_MESSAGE" \
+                   --out "$NOTES_FILE"; then
+                echo "✓ 本版缺说明 —— 已自动生成 $NOTES_FILE"
+              else
+                echo "::warning::发布说明自动生成失败 —— 本次退回结构化回退 notes（不影响构建与发布）"
+                rm -f "$NOTES_FILE"
+              fi
+            fi
             git config user.name "abyss-release-bot"
             git config user.email "noreply@abyss-tool.github"
             # 先提交，后 rebase：带着暂存区 pull --rebase 必然失败
             # （"index contains uncommitted changes"—— v0.7.1 实证踩坑）
             git add "$APPINFO_FILE" "$README_FILE"
+            if [ -f "$NOTES_FILE" ]; then git add "$NOTES_FILE"; fi
             git commit -m "chore(release): bump v$NEW_VERSION (code $NEW_CODE) [skip ci]"
             git pull --rebase origin main
             git push
