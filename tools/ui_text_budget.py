@@ -328,7 +328,89 @@ def scan_file(path: Path):
     return findings, None
 
 
+def self_test() -> int:
+    """门禁自身回归自检（--self-test）：一组「必须被拒」的坏输入夹具。
+
+    关键回归（旧实现按行扫描会把整段代码变成「不可见区」）：
+      · 三引号致盲：raw 串里的长文案旧实现整行跳过 → 必须被检出，行号=起始行；
+      · 注释吞行：行注释里的 `/*` 旧实现会打开块注释态吞掉后续代码且行号错位 →
+        必须只当行注释处理，违约行号准确；
+      · 未闭合的块注释 / 原始字符串 → 必须 LexError（fail-closed，不静默吞掉）。
+
+    断言两件事：确实报错 + 行号正确。
+    """
+    import tempfile
+
+    failed = 0
+
+    def check(desc: str, ok: bool, detail: str = "") -> None:
+        nonlocal failed
+        if ok:
+            print(f"[self-test] ✓ {desc}")
+        else:
+            failed += 1
+            print(f"[self-test] ✗ {desc} {detail}", file=sys.stderr)
+
+    def violations_of(text: str) -> list[int]:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "Sample.kt"
+            p.write_text(text, encoding="utf-8")
+            findings, _ = scan_file(p)
+            return sorted(ln for ln, lit, ex in findings if not ex and is_violation(lit))
+
+    def raises_lexerror(text: str) -> bool:
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "Sample.kt"
+            p.write_text(text, encoding="utf-8")
+            try:
+                scan_file(p)
+            except LexError:
+                return True
+            return False
+
+    # 夹具 1：三引号致盲 —— raw 串含长文案，必须报且行号=起始行（第 2 行）
+    triple = 'val a = 1\nval r = Regex("""\n  这是一段超长的说明性文案，含标点符号，必须被检出。\n""")\n'
+    check(
+        "三引号原始字符串内的长文案必须被检出（第 2 行）",
+        violations_of(triple) == [2],
+        f"→ {violations_of(triple)}",
+    )
+
+    # 夹具 2：注释吞行 —— 行注释里的 /* 不得打开块注释态，违约须报第 3 行
+    swallow = (
+        '// plugins/**：占位说明\n'
+        'val a = 1\n'
+        'val msg = "这是一段超长的说明性文案，含标点，必须被检出。"\n'
+    )
+    check(
+        "行注释里的 /* 不得吞掉后续代码（违约应报第 3 行）",
+        violations_of(swallow) == [3],
+        f"→ {violations_of(swallow)}",
+    )
+
+    # 夹具 3 / 4：未闭合 → LexError（fail-closed）
+    check("未闭合块注释必须 LexError", raises_lexerror('val a = 1\n/* 永不闭合\n'))
+    check("未闭合原始字符串必须 LexError", raises_lexerror('val r = """\n永不闭合\n'))
+
+    # 反例：keep-text 独占一行须豁免后续字面量（不许误报）
+    exempt = '// keep-text: 非 UI 文案（示例）\nval s = "这是一段超长的说明性文案，含标点。"\n'
+    check(
+        "keep-text 独占一行须豁免后续字面量",
+        violations_of(exempt) == [],
+        f"→ {violations_of(exempt)}",
+    )
+
+    if failed:
+        print(f"[self-test] ✗ {failed} 例不符 —— ui_text_budget 门禁回归失败", file=sys.stderr)
+        return 1
+    print("[self-test] ✓ ui_text_budget 全部夹具符合预期")
+    return 0
+
+
 def main() -> int:
+    # ── 可选：门禁自身回归自检（python3 tools/ui_text_budget.py --self-test）
+    if "--self-test" in sys.argv:
+        return self_test()
     whitelist = load_whitelist(WHITELIST_FILE)
     files = []
     for pattern in SCAN_GLOBS:

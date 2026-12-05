@@ -41,17 +41,22 @@ def load_registered_ids() -> set[str]:
     return set(SPEC_ID_RE.findall(text))
 
 
-def scan_spec_files() -> tuple[dict[str, Path], list[tuple[str, list[Path]]]]:
+def scan_spec_files(
+    spec_dir: Path = SPEC_DIR,
+) -> tuple[dict[str, Path], list[tuple[str, list[Path]]]]:
     """扫描规格文件。
 
     返回 (文件映射, 重复编号清单)。文件 → 编号映射优先取文件名前缀编号，
     文件名无编号（README 等）才退回正文首个编号（且只在编号未被认领时认领，
     绝不覆盖权威映射）。
+
+    spec_dir 可注入（默认 SPEC_DIR）—— 供 --self-test 用临时目录构造夹具，
+    不改动真实规格树。
     """
     claims: dict[str, list[Path]] = {}
     unnamed: list[Path] = []
     # 第一遍：文件名带编号的规格（权威映射）
-    for md in SPEC_DIR.rglob("*.md"):
+    for md in spec_dir.rglob("*.md"):
         if md.name in ("SPEC-INDEX.md",):
             continue
         m = SPEC_ID_FROM_NAME_RE.match(md.stem)
@@ -86,7 +91,60 @@ def lint_spec_file(path: Path) -> list[str]:
     return errors
 
 
+def self_test() -> int:
+    """门禁自身回归自检（--self-test）：一组「必须被拒」的坏输入夹具。
+
+    · 同一编号两个文件 → 必须报「重复登记」；
+    · 缺头部三字段 + 正文未登记文件名编号 → lint_spec_file 必须逐条报出。
+
+    spec-lint 的错误不带行号，故断言「确实报错 + 关键信息（编号 / 条数）正确」。
+    """
+    import tempfile
+
+    failed = 0
+
+    def check(desc: str, ok: bool, detail: str = "") -> None:
+        nonlocal failed
+        if ok:
+            print(f"[self-test] ✓ {desc}")
+        else:
+            failed += 1
+            print(f"[self-test] ✗ {desc} {detail}", file=sys.stderr)
+
+    header = "| 规格编号 | {sid} |\n| 当前状态 | 草稿 |\n| 优先级 / 里程碑 | P2 |\n\n正文登记 `{sid}`。\n"
+
+    # 夹具 1：同一编号两个文件 → 必须报「重复登记」
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "FEAT-900-alpha.md").write_text(header.format(sid="FEAT-900"), encoding="utf-8")
+        (d / "FEAT-900-beta.md").write_text(header.format(sid="FEAT-900"), encoding="utf-8")
+        _files, dups = scan_spec_files(d)
+        ids = sorted(sid for sid, _ in dups)
+        check("重复编号必须被检出（FEAT-900 × 2 份）", ids == ["FEAT-900"], f"→ {ids}")
+
+    # 夹具 2：缺头部三字段 + 正文未登记编号 → lint_spec_file 逐条报错
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "FEAT-901-solo.md"
+        p.write_text("# FEAT-901\n\n没有元信息表，正文也没有反引号编号。\n", encoding="utf-8")
+        errs = lint_spec_file(p)
+        check(
+            "缺头部三字段必须逐条被检出",
+            sum(1 for e in errs if "缺失头部字段" in e) == 3,
+            f"→ {errs}",
+        )
+        check("正文未登记文件名编号必须被检出", any("FEAT-901" in e for e in errs), f"→ {errs}")
+
+    if failed:
+        print(f"[self-test] ✗ {failed} 例不符 —— spec-lint 门禁回归失败", file=sys.stderr)
+        return 1
+    print("[self-test] ✓ spec_lint 全部夹具符合预期")
+    return 0
+
+
 def main() -> int:
+    # ── 可选：门禁自身回归自检（python3 tools/spec_lint.py --self-test）
+    if "--self-test" in sys.argv:
+        return self_test()
     if not INDEX.exists():
         print("::error::找不到 SPEC-INDEX.md", file=sys.stderr)
         return 2

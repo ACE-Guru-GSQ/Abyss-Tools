@@ -164,11 +164,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Scan PR diff (AGENTS.md red lines)
+      - name: Rule self-test + scan PR diff (AGENTS.md red lines)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
-        run: python3 tools/pr_guard.py
+        run: |
+          # 注释宣称「本地同款可跑 --self-test」，CI 也必须真跑一遍 ——
+          # 否则自测写了却不执行，规则失灵仍会静默放行（空跑通过）。
+          python3 tools/pr_guard.py --self-test
+          python3 tools/pr_guard.py
 
   # ── 更新通道清单校验（防手写 JSON 漂移）────────────────────────────────
   # 夹具 schema / 插件索引完整性 / changelog 序 / 版本同步（build.gradle
@@ -185,16 +189,20 @@ jobs:
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
       #    本地贡献者跑同一脚本得到同一结果；脚本内容：
-      #      [1/6] validate_manifests.py  通道夹具 schema + 版本单一事实源
-      #      [2/6] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
-      #      [3/6] spec_lint.py           N-ENG-008 规格登记完整性
-      #      [4/6] ui_text_budget.py      UI-001 文案预算
-      #      [5/6] validate_release_notes.py --markdown  N-ENG-010 逐文件
-      #      [6/6] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
+      #      [1/7] validate_manifests.py  通道夹具 schema + 版本单一事实源
+      #      [2/7] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
+      #      [3/7] spec_lint.py           N-ENG-008 规格登记完整性
+      #      [4/7] ui_text_budget.py      UI-001 文案预算
+      #      [5/7] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [6/7] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
       #            Java ≤8% / C++ ≤6% / Lua ≤4% / Shell ≤2% / Python ≤5% +
       #            §3.1 目录白名单）+ validate_shell_templates.py（占位符 /
       #            元字符 / templates.json / shellcheck）+ validate_lua.py
       #            （块配对 + 禁用库）；三者均先跑 --self-test，防止空跑失灵
+      #      [7/7] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
+      #            为 validate_manifests / spec_lint / ui_text_budget /
+      #            release-notes 补上的自测），坏输入夹具必须被拒 —— 把「人工
+      #            深挖才发现门禁脚本自身有缺陷」变成 CI 自动发现
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
