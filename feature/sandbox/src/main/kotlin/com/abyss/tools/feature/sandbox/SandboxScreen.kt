@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
@@ -689,55 +690,24 @@ private fun SandboxCard(
 }
 
 /**
- * Shizuku 门禁卡（镜像 BatterySpoofScreen 的 ShizukuGuardBanner）：
- * 未运行 → TextButton 打开 Shizuku；已运行未授权 → Button 授权 + TextButton
- * 打开 Shizuku。已授权不渲染（不打扰）。
+ * Shizuku 门禁提示（v0.11.12）：未运行 / 未授权时在页面顶部显示**一行**中性
+ * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限中心」承担 —— 本卡不再
+ * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
  */
 @Composable
 private fun ShizukuGateCard(
     shizukuStatus: ShizukuStatus,
-    onRequestPermission: () -> Unit,
-    onOpenShizuku: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
 ) {
     val running = shizukuStatus as? ShizukuStatus.Running
-    if (running?.authorized == true) return
-    SandboxCard(tone = ChipTone.WARN) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Rounded.Warning,
-                contentDescription = null,
-                tint = ChipTone.WARN.content,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                text = if (running == null) "Shizuku 未运行" else "Shizuku 未授权",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = ChipTone.WARN.content,
-            )
-        }
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = if (running == null) {
-                "隔离空间引擎经 Shizuku 以 adb shell 上下文执行（免 Root）。" +
-                    "请先启动 Shizuku（推荐「无线调试」激活），再回来继续。" +
-                    "应用浏览（本地读取）不受影响。"
-            } else {
-                "Shizuku 已在运行，但深渊工具还没有获得授权 —— 授权一次，" +
-                    "多用户引擎全功能开放。"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.size(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (running != null) {
-                Button(onClick = onRequestPermission) { Text("去授权") }
-            }
-            TextButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
-        }
-    }
+    // v0.11.12 权限中心改造：授权动作统一收口到「仪表盘 · 权限中心」，
+    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
+    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
+    ShizukuGateNotice(
+        running = running != null,
+        authorized = running?.authorized == true,
+    )
 }
 
 /** 未授权时的用户区占位说明（不转圈 —— 没在加载，是没授权）。 */

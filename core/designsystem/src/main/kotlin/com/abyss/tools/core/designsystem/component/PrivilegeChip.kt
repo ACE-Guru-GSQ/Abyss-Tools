@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -276,24 +277,27 @@ fun CapabilityGuardCard(
     val missing = snapshot.missing(required)
     if (missing.isEmpty()) return
     val target = snapshot.guideTarget(required)
+    // v0.11.12 权限中心改造：门禁页头部不再用棕色 WARN 容器（把「正常缺权限」
+    // 渲染成「出错了」），改中性面板 + 项目调色板白字；WARN 只留操作失败 / 高危。
+    val colors = privilegeCardTextColors()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(ChipTone.WARN.container.copy(alpha = 0.35f))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f))
             .padding(16.dp),
     ) {
         Text(
             text = "还缺：${capabilityLabels(missing)}",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = ChipTone.WARN.content,
+            color = colors.primary,
         )
         Spacer(Modifier.size(4.dp))
         Text(
             text = "补齐后即可解锁「${TierCalculator.minimumTier(required).label}」级功能",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = colors.secondary,
         )
         missing.sortedBy { it.priority }.forEach { cap ->
             val reason = snapshot.reasons[cap]
@@ -301,13 +305,16 @@ fun CapabilityGuardCard(
                 Text(
                     text = "${cap.label}：$reason",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.secondary,
                 )
             }
         }
         if (target != null) {
             Spacer(Modifier.size(10.dp))
-            OutlinedButton(onClick = { onOpenCapability(target) }) { Text("去授权") }
+            OutlinedButton(
+                onClick = { onOpenCapability(target) },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
+            ) { Text("去授权") }
         }
     }
 }
@@ -320,6 +327,7 @@ fun ToolModesCard(
     modifier: Modifier = Modifier,
 ) {
     if (tool.access.modes.isEmpty()) return
+    val colors = privilegeCardTextColors()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -332,6 +340,7 @@ fun ToolModesCard(
             text = "可用模式",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            color = colors.primary,
         )
         tool.access.modes.forEach { mode ->
             val ok = snapshot.allows(mode.required)
@@ -350,12 +359,13 @@ fun ToolModesCard(
                     text = mode.name,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = colors.primary,
                     modifier = Modifier.weight(0.42f),
                 )
                 Text(
                     text = if (ok) mode.note else "缺 ${capabilityLabels(mode.required)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.secondary,
                     modifier = Modifier.weight(0.58f),
                 )
             }

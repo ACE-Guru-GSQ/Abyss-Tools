@@ -535,7 +535,12 @@ fun AbyssRoot(
                                 val gateOpen = screen.ungated || gateTool == null || allowedNow ||
                                     backStack.isGatePassed(gateKey)
                                 if (gateTool != null && !gateOpen) {
-                                    val anyModeUsable = gateTool.access.modes.any { privilegeSnapshot.allows(it.required) }
+                                    // v0.11.12：受限模式不能当「绕过 Shizuku 授权」的后门 ——
+                                    // 只要求 SHIZUKU_SHELL 的模式一律不计入，否则「任一模式
+                                    // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
+                                    val anyModeUsable = gateTool.access.modes
+                                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
+                                        .any { privilegeSnapshot.allows(it.required) }
                                     ToolScreen(
                                         toolId = screen.toolId,
                                         onOpenPlugin = { pluginId ->

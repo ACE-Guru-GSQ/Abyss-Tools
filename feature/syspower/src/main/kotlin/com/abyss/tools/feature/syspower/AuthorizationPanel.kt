@@ -3,7 +3,7 @@ package com.abyss.tools.feature.syspower
 /**
  * 授权总管（syspower 的拆分文件，spec 的「internal composables」位）：
  * 模块共享脚手架（SysRunner 执行器 / SectionCard 卡容器 / 页头 /
- * Shizuku 门禁卡 / inline 错误条 / 应用清单加载与行组件）+ 授权总管本体
+ * Shizuku 门禁提示 / inline 错误条 / 应用清单加载与行组件）+ 授权总管本体
  * （应用选择器与 AppOps / 运行时权限的 BottomSheet 授权面板）。
  * 脚手架同时供 PrivacyPanels.kt（隐私与管控四面板）复用 —— 共享件
  * internal，行为两处一致。
@@ -72,6 +72,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 
 /**
  * 共享执行器：busy 单旗守卫顺序执行（页面全部写动作共用，防并发写互踩
@@ -245,48 +246,24 @@ internal fun SysControlHeader(onBack: () -> Unit) {
 }
 
 /**
- * Shizuku 门禁卡：未运行 / 未授权时置顶展示（errorContainer 引导 + 直达
- * 两个修复动作）。已授权则不渲染（不打扰）。页面分区照常展示 —— 动作会
- * 以 ShizukuUnavailableException 失败并经 inline 错误条如实回报。
+ * Shizuku 门禁提示（v0.11.12）：未运行 / 未授权时在页面顶部显示**一行**中性
+ * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限中心」承担 —— 本卡不再
+ * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
  */
 @Composable
 internal fun ShizukuGateCard(
     shizukuStatus: ShizukuStatus,
-    onRequestPermission: () -> Unit,
-    onOpenShizuku: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
 ) {
     val running = shizukuStatus as? ShizukuStatus.Running
-    if (running?.authorized == true) return
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f))
-            .padding(16.dp),
-    ) {
-        Text(
-            text = if (running == null) "Shizuku 未运行" else "Shizuku 未授权",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onErrorContainer,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = "系统控制中心的全部动作经 Shizuku 以 adb shell 上下文执行（免 Root）。" +
-                if (running == null) {
-                    "请先启动 Shizuku（推荐「无线调试」激活），装好后回来继续。"
-                } else {
-                    "授权一次，全功能开放。"
-                },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f),
-        )
-        Spacer(Modifier.size(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRequestPermission) { Text("授权") }
-            TextButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
-        }
-    }
+    // v0.11.12 权限中心改造：授权动作统一收口到「仪表盘 · 权限中心」，
+    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
+    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
+    ShizukuGateNotice(
+        running = running != null,
+        authorized = running?.authorized == true,
+    )
 }
 
 /** inline 错误条（唯一失败出口：异常 message / 系统原始输出摘要）。 */

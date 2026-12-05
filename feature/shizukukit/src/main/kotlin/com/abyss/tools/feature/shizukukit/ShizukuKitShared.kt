@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShellResult
@@ -58,7 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 工具箱共享组件：页头 / Shizuku 门禁卡 / 通用卡容器 / 执行状态机与
+ * 工具箱共享组件：页头 / Shizuku 门禁提示 / 通用卡容器 / 执行状态机与
  * 结果卡 / 终端输出块 / 复制按钮。视觉纪律与 disguise / appmgr 的卡片
  * 家族完全同构（色彩全部来自 AbyssTheme 与 ChipTone，无硬编码色）。
  */
@@ -92,147 +93,24 @@ internal fun KitHeader(onBack: () -> Unit) {
 }
 
 /**
- * Shizuku 门禁卡（v0.8.5 重做：可收起 + 变体感知）：
- *  - 未运行 → 「启动 Shizuku / 获取变体」展开引导；
- *  - 未授权 → 「去授权」展开引导；
- *  - 已授权 → **默认收起**成一行绿徽章（点可展开详情）—— 用户反馈
- *    「常驻大卡占屏幕」，就绪后不再吃头部空间；
- *  - 展开态列出 Shizuku / Shevery / Shizuku+ / Sui 四变体的安装情况，
- *    「启动」按钮自动打开已装变体（全没装则去下载页）。
+ * Shizuku 门禁提示（v0.11.12）：未运行 / 未授权时在页面顶部显示**一行**中性
+ * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限中心」承担 —— 本卡不再
+ * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
  */
 @Composable
 internal fun ShizukuGateCard(
     shizukuStatus: ShizukuStatus,
-    onRequestPermission: () -> Unit,
-    onOpenShizuku: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
 ) {
-    val context = LocalContext.current
     val running = shizukuStatus as? ShizukuStatus.Running
-    val ready = running?.authorized == true
-
-    // 折叠语义：默认「就绪收起 / 未就绪展开」，用户点箭头翻转后覆盖；
-    // 状态翻转（授权成功 / 掉线）时输入键变化 → 回到新状态的默认档。
-    var userCollapsed by rememberSaveable(shizukuStatus) { mutableStateOf<Boolean?>(null) }
-    val collapsed = userCollapsed ?: ready
-
-    // 变体安装快照：随状态变化重算（从 Shizuku 回来授权时刷新）。
-    val installedVariants = remember(shizukuStatus) {
-        ShizukuVariants.installed(context)
-    }
-
-    val title: String
-    val body: String
-    val tone: ChipTone
-    val badge: String?
-    when {
-        running == null -> {
-            title = "Shizuku 未运行"
-            body = "命令经 Shizuku 兼容服务以 adb shell（uid 2000）上下文执行 —— 免 Root。" +
-                "请先启动 Shizuku（推荐「无线调试」激活），再回来继续。"
-            tone = ChipTone.WARN
-            badge = null
-        }
-
-        !running.authorized -> {
-            title = "Shizuku 未授权"
-            body = "Shizuku 兼容服务已在运行，但深渊工具还没有获得授权 —— 授权一次，" +
-                "工具箱全功能开放。"
-            tone = ChipTone.WARN
-            badge = null
-        }
-
-        else -> {
-            title = "Shizuku 已就绪"
-            body = "appops / settings / dumpsys 均为官方通道，指令即时生效"
-            tone = ChipTone.OK
-            badge = "adb shell 通道就绪"
-        }
-    }
-
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (collapsed) 0f else 180f,
-        animationSpec = tween(220),
-        label = "gate-chevron",
+    // v0.11.12 权限中心改造：授权动作统一收口到「仪表盘 · 权限中心」，
+    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
+    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
+    ShizukuGateNotice(
+        running = running != null,
+        authorized = running?.authorized == true,
     )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(tone.container.copy(alpha = 0.45f))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        // 折叠态主体：状态行 + 展开箭头（整行可点）
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { userCollapsed = !collapsed },
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = tone.content,
-                modifier = Modifier.weight(1f),
-            )
-            if (badge != null) {
-                StatusChip(text = badge, tone = tone)
-            }
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = if (collapsed) "展开详情" else "收起",
-                modifier = Modifier.rotate(chevronRotation),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        if (!collapsed) {
-            Spacer(Modifier.size(4.dp))
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            // 变体安装情况（一行小徽章；Sui 无常规入口只提示接线状态）
-            Spacer(Modifier.size(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = "兼容变体：",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ShizukuVariant.entries.forEach { variant ->
-                    val installed = variant in installedVariants
-                    StatusChip(
-                        text = if (installed) "${variant.displayName} ✓" else variant.displayName,
-                        tone = if (installed) ChipTone.OK else ChipTone.NEUTRAL,
-                    )
-                }
-            }
-
-            Spacer(Modifier.size(10.dp))
-            when {
-                running == null -> {
-                    OutlinedButton(onClick = onOpenShizuku) {
-                        Text(
-                            if (installedVariants.isEmpty()) "获取 Shizuku（下载页）"
-                            else "启动 ${installedVariants.first().displayName}",
-                        )
-                    }
-                }
-
-                !running.authorized -> {
-                    Button(onClick = onRequestPermission) { Text("去授权") }
-                }
-            }
-        }
-    }
 }
 
 /**
