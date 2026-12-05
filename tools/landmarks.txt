@@ -24,5 +24,13 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/PrivilegeModels.kt :: en
 plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/spi/AbyssPlugin.java :: public interface AbyssPlugin :: 插件入口契约（N-LANG-002）
 plugin-sdk/plugin-api/abi/plugin-api.txt :: method com.abyss.tools.plugin.api.spi.AbyssPlugin#onInstalled( :: ABI 快照（N-LANG-002 FR-005）
 
+# ── 生效态断言层（SHL-009 / 方案附录 A，P0）──────────────────────────
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/ActionRunner.kt :: class ActionRunner :: 断言执行器（apply→verify→rollback）
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/VerifiedShellActions.kt :: object VerifiedShellActions :: A.4 断言表代码化
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/VerifiedAction.kt :: sealed interface EffectState :: 四态模型（ProfileOnly 独立成态）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/EffectBadge.kt :: enum class EffectBadgeTone :: 生效态徽章四态
+feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/BatterySpoofScreen.kt :: VerifiedShellActions.batterySpoof( :: 电量伪装走读回断言
+tools/local_gate.sh :: verified_action_guard.py :: SHL-009 静态门禁接入 local_gate
+
 # ── 门禁自保：证本地门禁仍包含本守卫 ─────────────────────────────────
 tools/local_gate.sh :: landmark_check.py :: N-ENG-011 接入 local_gate
