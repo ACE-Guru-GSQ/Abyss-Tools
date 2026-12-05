@@ -179,11 +179,12 @@ def check_manifest_snapshot() -> None:
                 f"台账 {entry['repo']!r} —— 归档仓被改动？请人工复核 HUB-014 台账"
             )
         channel = data.get("patchChannel", "")
-        expected_prefix = f"https://raw.githubusercontent.com/{entry['repo']}/"
-        if not channel.startswith(expected_prefix):
+        # 逐字比对（而非只比前缀）：同 owner 下把 patchChannel 指到别的路径，
+        # 前缀仍成立 —— 旧实现会让「台账值与实测值不一致」静默通过。
+        if channel != entry["patch_channel"]:
             fail(
-                f"{name}: patchChannel 前缀与 repo 字段错位 → {channel[:72]!r}，"
-                f"应为 {expected_prefix}… 前缀"
+                f"{name}: patchChannel 与台账不符 → 实测 {channel!r}，"
+                f"台账 {entry['patch_channel']!r} —— 归档仓被改动？请人工复核 HUB-014 台账"
             )
 
 
