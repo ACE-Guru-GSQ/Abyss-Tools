@@ -93,6 +93,11 @@ data class ShizukuFacet(
     val installedVariants: List<String> = emptyList(),
     /** 仅展示用，措辞允许「疑似 / 未确认」。 */
     val variantHint: String? = null,
+    /**
+     * SHL-006（v0.11.14）：已装变体中具备 follow-startup 能力面的 Provider
+     * 展示名（Stellar 挂点提示，P2 重放的引导依据）。仍只作 hint。
+     */
+    val followStartupVariants: List<String> = emptyList(),
 ) {
     /** serverUid 的人话（null = 未知）。 */
     val serverIdentity: String?

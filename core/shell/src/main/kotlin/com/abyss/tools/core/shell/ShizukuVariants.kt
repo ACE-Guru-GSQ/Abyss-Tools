@@ -23,12 +23,28 @@ enum class ShizukuVariant(
     val displayName: String,
     val packageName: String,
     val detail: String,
+    /** SHL-006：变体 → ProviderId 映射（静态能力面注册表的键）。 */
+    val providerId: ProviderId,
 ) {
     /** 官方原版（服务端包名也是 Shevery / Shizuku-Next 等 fork 的共用 stub 包名）。 */
     SHIZUKU(
         displayName = "Shizuku",
         packageName = "moe.shizuku.privileged.api",
         detail = "官方原版 · 无线调试 / 连接电脑 / Root 激活",
+        providerId = ProviderId.SHIZUKU,
+    ),
+
+    /**
+     * Stellar（roro.stellar.manager，MPL-2.0）：独立包名 + 独立 Provider
+     * Authority（`${applicationId}.stellar`），与官方 Shizuku **可共存**；
+     * 多权限（stellar / follow_stellar_startup）、跟随启动、双进程互守。
+     * 来源：Stellar README + INTEGRATION_GUIDE（Q8 共存声明 / 权限表）。
+     */
+    STELLAR(
+        displayName = "Stellar",
+        packageName = "roro.stellar.manager",
+        detail = "深度定制分支 · 跟随启动 / 双进程互守",
+        providerId = ProviderId.STELLAR,
     ),
 
     /** Shevery：现代化分支（M3 界面 / 兼容增强 / Dhizuku 支持）。 */
@@ -36,6 +52,7 @@ enum class ShizukuVariant(
         displayName = "Shevery",
         packageName = "com.hamondev.shevery",
         detail = "现代化分支 · M3 界面 / 兼容性增强 / Dhizuku",
+        providerId = ProviderId.SHEVERY,
     ),
 
     /** Shizuku+：Root / ADB / Dhizuku 统一 + OneUI 适配。 */
@@ -43,6 +60,7 @@ enum class ShizukuVariant(
         displayName = "Shizuku+",
         packageName = "af.shizuku.plus.api",
         detail = "Root / ADB / Dhizuku 统一 · OneUI 适配",
+        providerId = ProviderId.SHIZUKU_PLUS,
     ),
 
     /** Sui：Rikka 出品的 Root 集成形态（Magisk 模块，无常规启动入口）。 */
@@ -50,6 +68,20 @@ enum class ShizukuVariant(
         displayName = "Sui",
         packageName = "rikka.sui",
         detail = "Root 集成形态 · Magisk 模块（自动接线，无需手动打开）",
+        providerId = ProviderId.SUI,
+    ),
+
+    /**
+     * AxManager（frb.axeron.manager，Apache-2.0）：独立管理器 App +
+     * Shizuku 兼容层（v3.0 按签名证书 + per-uid 授权、AX-Stealth 未授权
+     * 即不响应）。服务端 stub 与官方包名的关系以包名实测为准，不做硬判定。
+     * 来源：AxManager README「Security in 3.0」。
+     */
+    AXMANAGER(
+        displayName = "AxManager",
+        packageName = "frb.axeron.manager",
+        detail = "特权环境管理器 · 插件 WebUI / 按应用授权",
+        providerId = ProviderId.AXMANAGER,
     ),
     ;
 

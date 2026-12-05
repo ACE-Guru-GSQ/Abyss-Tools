@@ -50,6 +50,10 @@
         <package android:name="com.hamondev.shevery" />
         <package android:name="af.shizuku.plus.api" />
         <package android:name="rikka.sui" />
+        <!-- SHL-006：Stellar（独立包名 / 独立 Provider Authority，与官方可共存）
+             与 AxManager（独立管理器 + Shizuku 兼容层）。 -->
+        <package android:name="roro.stellar.manager" />
+        <package android:name="frb.axeron.manager" />
         <!-- ARC-011：Dhizuku 提供端（原版 Dhizuku；Shevery 已在上表）—— 提供端
              是否为设备所有者由 DevicePolicyManager.isDeviceOwnerApp 交叉验证。 -->
         <package android:name="com.rosan.dhizuku" />

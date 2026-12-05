@@ -76,6 +76,7 @@ class AndroidPrivilegeProbe(
                     suiAvailable = status.suiAvailable,
                     installedVariants = status.installedVariants.map { it.displayName },
                     variantHint = status.variantHint,
+                    followStartupVariants = status.followStartupVariants,
                 )
                 if (status.authorized) {
                     capabilities += Capability.SHIZUKU_SHELL

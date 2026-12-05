@@ -68,4 +68,5 @@
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 0.2 | 2026-11-28 | v0.10.2 扩展：`ShizukuStatus.Running` 扇出 `serverUid`（`Shizuku.getUid()`）/ `suiAvailable` / `installedVariants` / `variantHint`（仅展示，措辞「疑似」）；`ShizukuVariants.DEVICE_OWNER_PROVIDERS` 提供 Dhizuku 提供端白名单。**不做**「活跃变体」硬判定。关联 `ARC-011`。 |
+| 0.3 | 2026-12-05 | v0.11.14 扩展（关联 `SHL-006`）：变体注册表增 `STELLAR`（roro.stellar.manager）与 `AXMANAGER`（frb.axeron.manager）；`ShizukuVariant` 增 `providerId` 映射；`Running` 扇出 `followStartupVariants`（仍只作 hint）。 |
 

@@ -49,6 +49,12 @@ sealed interface ShizukuStatus {
         val serverUid: Int? = null,
         val suiAvailable: Boolean = false,
         val installedVariants: List<ShizukuVariant> = emptyList(),
+        /**
+         * SHL-006：已装变体中具备 follow-startup 能力面的 Provider 展示名
+         * （Stellar 挂点提示）。仍只作 hint，不做活跃判定 —— 与 [variantHint]
+         * 同纪律（SHL-004 v0.2）。
+         */
+        val followStartupVariants: List<String> = emptyList(),
     ) : ShizukuStatus {
         override val binderAlive: Boolean get() = true
 
@@ -139,6 +145,14 @@ object ShizukuMonitor {
                 suiAvailable = suiAvailable,
                 installedVariants = appContextRef?.let { ctx ->
                     runCatching { ShizukuVariants.installed(ctx) }.getOrDefault(emptyList())
+                } ?: emptyList(),
+                followStartupVariants = appContextRef?.let { ctx ->
+                    runCatching {
+                        ShizukuVariants.installed(ctx)
+                            .map { it.providerId }
+                            .filter { ProviderRegistry.supports(it, ProviderCapability.FOLLOW_STARTUP) }
+                            .map { it.displayName }
+                    }.getOrDefault(emptyList())
                 } ?: emptyList(),
             )
         }
