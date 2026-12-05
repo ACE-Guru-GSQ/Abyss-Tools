@@ -69,13 +69,30 @@ jobs:
       # versionCode 恒 = max(通道 code + 1, AppInfo code)（严格单调门禁对齐）。
       - name: Resolve next version
         id: version
+        env:
+          # 跨仓读取发布仓清单需要 PAT（github.token 的作用域仅限本仓）
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           APPINFO_FILE="core/common/src/main/kotlin/com/abyss/tools/core/common/AppInfo.kt"
           APPINFO_VERSION=$(grep -oP 'VERSION_NAME:\s*String\s*=\s*"\K[^"]+' "$APPINFO_FILE")
           APPINFO_CODE=$(grep -oP 'VERSION_CODE:\s*Int\s*=\s*\K\d+' "$APPINFO_FILE")
 
+          # 事实源：GitHub API contents（带鉴权，无 CDN 缓存）。事故 #116：
+          # 上一发布结束 3 秒后本步骤起跑，raw.githubusercontent.com 仍返回旧清单
+          # （读到 v0.11.8 / code 82，实际已 v0.11.9 / code 83），把「已发布」当
+          # 「从未发布」→ 同版本二次发布 → APK 摘要不符 → fail-closed 红灯。
           CHANNEL_JSON=$(curl -fsSL --max-time 30 \
-            "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/version.json" || echo '')
+            -H "Authorization: Bearer $RELEASE_TOKEN" \
+            -H "Accept: application/vnd.github.raw" \
+            "https://api.github.com/repos/abyss-tool/Abyss-Tools-Release/contents/version.json?ref=main" || echo '')
+          # 兜底：API 不可用（限额 / 网络）时退回 raw，但强制破缓存并留告警。
+          # 注意：兜底路径本身仍可能读到 CDN 旧值，故仅在 API 失败时启用。
+          if [ -z "$CHANNEL_JSON" ]; then
+            echo "::warning::通道清单 API 读取失败 —— 退回 raw 兜底（可能读到缓存旧值）"
+            CHANNEL_JSON=$(curl -fsSL --max-time 30 \
+              -H "Cache-Control: no-cache" \
+              "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/version.json?ts=$(date +%s)" || echo '')
+          fi
           if [ -n "$CHANNEL_JSON" ]; then
             CHANNEL_VERSION=$(echo "$CHANNEL_JSON" | jq -r '.versionName // empty')
             CHANNEL_CODE=$(echo "$CHANNEL_JSON" | jq -r '.versionCode // 0')
