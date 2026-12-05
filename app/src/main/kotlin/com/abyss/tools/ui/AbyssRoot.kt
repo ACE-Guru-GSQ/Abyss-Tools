@@ -65,6 +65,7 @@ import com.abyss.tools.feature.disguise.BatterySpoofScreen
 import com.abyss.tools.feature.disguise.LocationSpoofScreen
 import com.abyss.tools.feature.disguise.ModelSpoofScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
+import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
@@ -720,6 +721,16 @@ fun AbyssRoot(
                                     gateway = registry.devicePolicyGateway,
                                     snapshot = privilegeSnapshot,
                                     onOpenCapability = onOpenCapability,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── 深渊护盾（病毒拦截 / 锁机自救：音量键触发 + 应急处置）──
+                                ToolCatalog.ID_ABYSS_GUARD -> GuardScreen(
+                                    gateway = registry.shellGateway,
+                                    shizukuStatus = shizukuStatus,
+                                    settings = registry.guardSettings,
+                                    onRequestShizukuPermission = onRequestShizukuPermission,
+                                    onOpenShizuku = onOpenShizuku,
                                     onBack = { backStack.pop() },
                                 )
 

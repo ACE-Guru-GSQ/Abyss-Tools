@@ -33,6 +33,7 @@ import com.abyss.tools.core.update.signed
 import com.abyss.tools.feature.appmgr.AppInfoProvider
 import com.abyss.tools.feature.appmgr.PackageManagerProvider
 import com.abyss.tools.feature.disguise.DisguiseSettings
+import com.abyss.tools.feature.guard.GuardSettings
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
 import com.abyss.tools.feature.syspower.DevicePolicyGateway
@@ -74,6 +75,9 @@ object ServiceRegistry {
     /** 伪装四件套的本地状态（用户上次的伪装配置）。 */
     lateinit var disguiseSettings: DisguiseSettings
 
+    /** 深渊护盾（病毒拦截 / 锁机自救）的本地配置。 */
+    lateinit var guardSettings: GuardSettings
+
     /** 应用管理器的已装应用数据源（PackageManager 实现，内存缓存）。 */
     lateinit var appInfoProvider: AppInfoProvider
 
@@ -106,6 +110,7 @@ object ServiceRegistry {
 
         settings = SettingsRepository(appContext)
         disguiseSettings = DisguiseSettings(appContext)
+        guardSettings = GuardSettings(appContext)
         appInfoProvider = PackageManagerProvider(appContext)
 
         // ── N-EXP-003 诊断日志（M1）：本地沙箱环形缓冲 + 滚动文件，零外传 ──

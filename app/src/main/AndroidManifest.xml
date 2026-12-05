@@ -31,6 +31,8 @@
          requestPermission 三个公开方法，设备所有者交叉验证走 DPM。 -->
     <uses-permission android:name="com.rosan.dhizuku.permission.API" />
     <uses-permission android:name="com.rosan.dhizuku.permission.API_V2" />
+    <!-- 深渊护盾：开机自启重启守护（自保护一环，仅自动防护开启时生效） -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- 定位伪装「以当前位置为基准」（可选授权，新手引导第三步） -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -169,6 +171,50 @@
         <service
             android:name="com.abyss.tools.feature.disguise.SignalOverlayService"
             android:exported="false" />
+
+        <!-- 深渊护盾 · 触发守护服务（前台服务）：音量键快捷触发 + 前台自保护 -->
+        <service
+            android:name="com.abyss.tools.feature.guard.GuardTriggerService"
+            android:exported="false" />
+
+        <!-- 深渊护盾 · 拦截窗（前台服务）：TYPE_APPLICATION_OVERLAY 应急面板 -->
+        <service
+            android:name="com.abyss.tools.feature.guard.GuardOverlayService"
+            android:exported="false" />
+
+        <!-- 深渊护盾 · 开机 / 更新自愈：自动防护开启时拉起守护服务并重新登记保活 -->
+        <receiver
+            android:name="com.abyss.tools.feature.guard.GuardBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 深渊护盾 · 周期自愈任务（JobScheduler，15 分钟下限，setPersisted 跨重启）：
+             应用被普通后台清理扫掉后，系统按周期回调并拉起守护服务（自保护主力一环） -->
+        <service
+            android:name="com.abyss.tools.feature.guard.GuardSentinelJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- 深渊护盾 · 闹钟兜底自愈接收器（AlarmManager 到期广播）：任务被系统延后时的独立唤醒通道 -->
+        <receiver
+            android:name="com.abyss.tools.feature.guard.GuardReviveReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.abyss.tools.guard.action.REVIVE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 深渊护盾 · 跨进程守卫（独立进程 :shield，极限档）：绑定主守护服务，
+             主服务被单进程强杀时立即回拉（自保护极限一环） -->
+        <service
+            android:name="com.abyss.tools.feature.guard.GuardSentinelService"
+            android:exported="false"
+            android:process=":shield" />
 
         <!-- ARC-011 / FEAT-040（v0.10.2）：无障碍服务 —— 只做前台包名感知 +
              手势代点两类原语；isAccessibilityTool=false 如实声明（冒称会被

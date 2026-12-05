@@ -52,7 +52,7 @@
 
 | 组 | 工具 id | `required` | `modes`（名称 = 门槛） |
 |---|---|---|---|
-| 零权限 | `qr-craft` `media-lab` `backup-master` `widget-studio` `live-wallpaper` `network-audit` `battery-doctor` `code-editor` `privacy-guard` `time-shift` | ∅ | 备份：zip/APK 库 = ∅，恢复安装 = INSTALL_UNKNOWN；流量审计：只读 = ∅，细粒度 = SHIZUKU_SHELL |
+| 零权限 | `qr-craft` `media-lab` `backup-master` `widget-studio` `live-wallpaper` `network-audit` `battery-doctor` `code-editor` `privacy-guard` `time-shift` `abyss-guard` | ∅ | 备份：zip/APK 库 = ∅，恢复安装 = INSTALL_UNKNOWN；流量审计：只读 = ∅，细粒度 = SHIZUKU_SHELL；护盾：自动防护 = ∅，锁屏自救 = OVERLAY，一键处置 = SHIZUKU_SHELL |
 | 特殊授权 | `dynamic-island` | OVERLAY | 手动授权 = OVERLAY；一键授予 = SHIZUKU_SHELL |
 | 只读 / 执行双模式 | `app-manager` `system-control` `shizuku-kit` `terminal` `script-lab` `task-blueprint` `battery-disguise` `location-disguise` `signal-disguise` `model-disguise` | SHIZUKU_SHELL | 只读 / 预览 = ∅；执行 = SHIZUKU_SHELL；自动确认 = SHIZUKU_SHELL+ACCESSIBILITY；状态栏覆盖层 = OVERLAY；档案注入 = DHIZUKU_ACTIVE+DEVICE_ADMIN_ACTIVE |
 | Shizuku 主力 | `sandbox-space` `dual-open` | SHIZUKU_SHELL | 多用户基础 = SHIZUKU_SHELL；DO 托管 = DHIZUKU_ACTIVE+DEVICE_ADMIN_ACTIVE |
@@ -131,4 +131,5 @@ AbyssBackStack.replace(screen)
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-28 | 创建（v0.10.2）：ToolAccess 矩阵 27 条 + GatedToolCard + 门禁说明页 + 受限模式进入 + 返回栈 `ungated` 序列化；替代 PR #30 首版「requiredCapabilities 与 display_tier 强制对齐」的档位驱动门禁。 |
+| 0.3 | 2026-12-04 | v0.10.24：矩阵 26 → 27 条 —— `abyss-guard`（深渊护盾，主壳内置，见 `FEAT-043`）以零权限查看 + 三模式（自动防护 = ∅ / 锁屏自救 = OVERLAY / 一键处置 = SHIZUKU_SHELL）入表；`ToolCatalogTest` 计数与零权限集合同步（第四次计数对账：27 → 25 → 26 → 27）。 |
 | 0.2 | 2026-11-29 | v0.10.19：矩阵扩至 26 条 —— `device-admin`（N-DO-001 面板转正）以零权限查看 + 策略动作需 `DEVICE_ADMIN_ACTIVE` 双模式入表；`ToolCatalogTest` 计数与零权限集合同步（FEAT-041 两占位下线后的第三次计数对账：27 → 25 → 26）。 |
