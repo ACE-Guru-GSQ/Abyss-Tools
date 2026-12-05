@@ -68,6 +68,17 @@ LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+|>\s+)*")
 BREAKING_KEYWORDS = ("BREAKING", "breaking change", "破坏性变更", "升级注意")
 BULLET_PREFIX = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
 
+# 占位符：ASCII 用字母边界（LOOKAROUND 而非 \b —— 紧邻中文时 \b 不成立），
+# 中文占位符按原样匹配（无大小写概念），补齐常见写法。
+PLACEHOLDER_PATTERNS = [
+    re.compile(r"(?<![A-Za-z])todo(?![A-Za-z])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z])tbd(?![A-Za-z])", re.IGNORECASE),
+    re.compile(r"(?<![A-Za-z])xxx(?![A-Za-z])", re.IGNORECASE),
+    re.compile(r"待补充"),
+    re.compile(r"待填写"),
+    re.compile(r"尚未填写"),
+]
+
 
 def fail(msg: str) -> None:
     print(f"::error::{msg}", file=sys.stderr)
@@ -177,11 +188,16 @@ def validate(notes: str, version: str) -> None:
                 f"必须是第一条并明确提示。"
             )
 
-    # 不允许占位符
-    placeholders = ("TODO", "TBD", "xxx", "待补充")
-    for p in placeholders:
-        if p in n:
-            fail(f"v{version} 发布说明包含占位符 '{p}'，发布前必须填写完整")
+    # 不允许占位符：ASCII 词按「字母边界 + 大小写不敏感」判，中文补常见写法。
+    # 旧实现是大小写敏感的裸子串匹配，两头都错：
+    #   · 'todo' / 'XXX' / 'Tbd' / '尚未填写' 全部漏检（假通过）；
+    #   · 'TODOList' 这类词内出现反被误杀。
+    for pat in PLACEHOLDER_PATTERNS:
+        hit = pat.search(n)
+        if hit is not None:
+            fail(
+                f"v{version} 发布说明包含占位符 '{hit.group(0)}'，发布前必须填写完整"
+            )
 
     print(f"✅ v{version} 发布说明质量门禁通过：{len(n)} 字符 / {bullets} 条要点")
 
