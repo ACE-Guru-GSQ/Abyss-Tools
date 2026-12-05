@@ -189,22 +189,26 @@ jobs:
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
       #    本地贡献者跑同一脚本得到同一结果；脚本内容：
-      #      [1/8] validate_manifests.py  通道夹具 schema + 版本单一事实源
-      #      [2/8] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
-      #      [3/8] spec_lint.py           N-ENG-008 规格登记完整性
-      #      [4/8] ui_text_budget.py      UI-001 文案预算
-      #      [5/8] validate_release_notes.py --markdown  N-ENG-010 逐文件
-      #      [6/8] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
+      #      [1/9] validate_manifests.py  通道夹具 schema + 版本单一事实源
+      #      [2/9] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
+      #      [3/9] spec_lint.py           N-ENG-008 规格登记完整性
+      #      [4/9] ui_text_budget.py      UI-001 文案预算
+      #      [5/9] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [6/9] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
       #            Java ≤8% / C++ ≤6% / Lua ≤4% / Shell ≤2% / Python ≤5% +
       #            §3.1 目录白名单）+ validate_shell_templates.py（占位符 /
       #            元字符 / templates.json / shellcheck）+ validate_lua.py
       #            （块配对 + 禁用库）；三者均先跑 --self-test，防止空跑失灵
-      #      [7/8] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
+      #      [7/9] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
       #            为 validate_manifests / spec_lint / ui_text_budget /
       #            release-notes 补上的自测），坏输入夹具必须被拒 —— 把「人工
       #            深挖才发现门禁脚本自身有缺陷」变成 CI 自动发现
-      #      [8/8] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
+      #      [8/9] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
       #            必须仍在代码里（#102 被 #114 静默回退的事故守卫）
+      #      [9/9] verified_action_guard.py  SHL-009 生效态断言静态门禁：
+      #            VerifiedAction 必须带 verify/rollback（拦 verify = { true }
+      #            假动作）+ 禁空 catch/空 onFailure + 禁 Composable 直调
+      #            Shizuku（《Abyss-Tools 功能实现调研与重写方案》附录 A）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
