@@ -66,9 +66,42 @@ data class PrivilegeCardTextColors(
 
 @Composable
 fun privilegeCardTextColors(): PrivilegeCardTextColors = if (isSystemInDarkTheme()) {
-    PrivilegeCardTextColors(primary = Color(0xFFF2F3F5), secondary = Color(0xFFB4B8C2))
+    PrivilegeCardTextColors(primary = Color(0xFFF2F3F5), secondary = Color(0xFFB1B8C4))
 } else {
-    PrivilegeCardTextColors(primary = Color(0xFF1B1D22), secondary = Color(0xFF5B616E))
+    PrivilegeCardTextColors(primary = Color(0xFF1B1D22), secondary = Color(0xFF4E5663))
+}
+
+/**
+ * 卡片内的状态徽记：8dp 圆点 + 文字。
+ *
+ * 为什么不用 [LabeledStatusChip]：它的文字色取自 `ChipTone.content` —— 那是给
+ * **深色容器**配的浅色值（OK = #CBE5FF）。本卡在浅色主题下是 #E4EBF2 浅底，
+ * 浅字压浅底不可读。这里圆点保留语义色，文字一律走 [PrivilegeCardTextColors]：
+ * 深色主题用 tone.content 亮圆点，浅色主题用 tone.container 深圆点。
+ */
+@Composable
+private fun PrivilegeStateBadge(
+    text: String,
+    tone: ChipTone,
+    colors: PrivilegeCardTextColors,
+    modifier: Modifier = Modifier,
+) {
+    val dotColor = if (isSystemInDarkTheme()) tone.content else tone.container
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.primary,
+        )
+    }
 }
 
 /**
@@ -106,7 +139,7 @@ fun PrivilegeHeroCard(
                     PrivilegeTier.ABYSS_MAX -> "高权限" to ChipTone.INFO
                     PrivilegeTier.ABYSS_ULTRA -> "满配" to ChipTone.INFO
                 }
-                LabeledStatusChip(text = tierText, tone = tierTone)
+                PrivilegeStateBadge(text = tierText, tone = tierTone, colors = colors)
                 Spacer(Modifier.size(10.dp))
                 Text(
                     text = "当前可用：${tier.label}",
@@ -184,14 +217,24 @@ fun PermissionCenterCard(
         HorizontalDivider(color = colors.secondary.copy(alpha = 0.18f))
 
         CENTER_CAPABILITIES.forEach { cap ->
-            val granted = snapshot.has(cap)
+            // Dhizuku 设备所有者与设备管理员在档位模型里同属「设备管理」组（ARC-011）：
+            // 只列 DEVICE_ADMIN_ACTIVE 时，Dhizuku 用户不该被显示成「未开启」。
+            val viaDhizuku = cap == Capability.DEVICE_ADMIN_ACTIVE &&
+                !snapshot.has(cap) && snapshot.has(Capability.DHIZUKU_ACTIVE)
+            val granted = snapshot.has(cap) || viaDhizuku
             val reason = snapshot.reasons[cap]
+            val detail = reason ?: when {
+                viaDhizuku -> "Dhizuku 设备所有者已就绪"
+                granted -> "已就绪"
+                else -> "未开启"
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LabeledStatusChip(
+                        PrivilegeStateBadge(
                             text = if (granted) "已就绪" else "未开启",
                             tone = if (granted) ChipTone.OK else ChipTone.NEUTRAL,
+                            colors = colors,
                         )
                         Text(
                             text = cap.label,
@@ -202,7 +245,7 @@ fun PermissionCenterCard(
                         )
                     }
                     Text(
-                        text = systemSettingsName(cap) + " · " + (reason ?: if (granted) "已就绪" else "未开启"),
+                        text = systemSettingsName(cap) + " · " + detail,
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.secondary,
                     )
@@ -285,9 +328,10 @@ fun ShizukuGateNotice(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LabeledStatusChip(
+        PrivilegeStateBadge(
             text = if (running) "未授权" else "未运行",
             tone = ChipTone.NEUTRAL,
+            colors = colors,
         )
         Spacer(Modifier.size(6.dp))
         Text(
