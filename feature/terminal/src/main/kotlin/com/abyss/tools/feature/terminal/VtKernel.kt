@@ -21,8 +21,9 @@ package com.abyss.tools.feature.terminal
  *
  * 不支持的序列安全忽略（FR-002）：未识别 final 字节、DECSET/DECRST（?25h/l
  * 等私有开关）、DSR/DA（不回包 —— 本内核是渲染汇，不是交互终端）、OSC 窗口
- * 标题（整段吞掉）、字符集选择（ESC ( X 吞一字）。吞 = 状态机回到 GROUND，
- * 不打印乱码、不抛异常。
+ * 标题与 DCS/PM/APC/SOS 字符串型序列（整段吞到 ST/BEL）、字符集选择
+ * （ESC ( X 吞一字）。吞 = 状态机回到 GROUND，不打印乱码、不抛异常。
+ * CSI 数值参数与真彩色分量一律按上限夹取（FR-002：坏输入不溢出、不抛异常）。
  *
  * FR-005：滚出滚动区的行进滚回（有界 [VtScreen.maxScrollback]），超限淘汰
  * 最旧并计数（[VtScreen.evictedRows] 如实可查 —— 上屏时如实标注已淘汰行数）。
@@ -260,7 +261,7 @@ class VtScreen(
 // ── 解析器（状态机）──────────────────────────────────────────────────
 
 /** 解析状态（经典 VT 状态机的本仓子集）。 */
-private enum class ParseState { GROUND, ESCAPE, CSI, OSC, OSC_ESC, CHARSET }
+private enum class ParseState { GROUND, ESCAPE, CSI, STRING, STRING_ESC, CHARSET }
 
 /**
  * VT 解析器：feed 任意字符串（UTF-8 已解码后的字符流），驱动 [screen]。
@@ -286,13 +287,13 @@ class VtParser(private val screen: VtScreen) {
             ParseState.GROUND -> ground(ch)
             ParseState.ESCAPE -> escape(ch)
             ParseState.CSI -> csi(ch)
-            ParseState.OSC -> when (ch) {
-                '\u001B' -> state = ParseState.OSC_ESC
-                '\u0007' -> state = ParseState.GROUND // BEL 结束 OSC
-                else -> Unit // OSC 内容（窗口标题等）吞掉不渲染
+            ParseState.STRING -> when (ch) {
+                '\u001B' -> state = ParseState.STRING_ESC
+                '\u0007' -> state = ParseState.GROUND // BEL 结束字符串型序列
+                else -> Unit // OSC 标题 / DCS / PM / APC / SOS 内容：整段吞掉不渲染
             }
-            ParseState.OSC_ESC -> when (ch) {
-                '\\' -> state = ParseState.GROUND // ST 结束 OSC
+            ParseState.STRING_ESC -> when (ch) {
+                '\\' -> state = ParseState.GROUND // ST（ESC \）结束
                 else -> state = ParseState.GROUND // 非 ST：安全结束（保守）
             }
             ParseState.CHARSET -> state = ParseState.GROUND // 吞一个字符集指示符
@@ -325,7 +326,8 @@ class VtParser(private val screen: VtScreen) {
                 currentNumber = -1
                 privateMarker = null
             }
-            ']' -> state = ParseState.OSC
+            ']' -> state = ParseState.STRING // OSC
+            'P', 'X', '^', '_' -> state = ParseState.STRING // DCS / SOS / PM / APC
             '(', ')', '*', '+' -> state = ParseState.CHARSET
             '7' -> {
                 screen.saveCursor()
@@ -364,7 +366,10 @@ class VtParser(private val screen: VtScreen) {
     private fun csi(ch: Char) {
         when {
             ch in '0'..'9' -> {
-                currentNumber = (if (currentNumber < 0) 0 else currentNumber) * 10 + (ch - '0')
+                val digit = ch - '0'
+                // 参数累加夹在上限内：超长数字串（ESC[99999999999999C）不溢出成负数
+                currentNumber = if (currentNumber < 0) digit
+                else (currentNumber * 10 + digit).coerceAtMost(MAX_PARAM)
             }
             ch == ';' -> {
                 params.add(currentNumber.takeIf { it >= 0 } ?: 0)
@@ -417,7 +422,13 @@ class VtParser(private val screen: VtScreen) {
         }
     }
 
-    /** SGR：式样状态机（38/48 的子参数形态在参数表内就地消费）。 */
+    /**
+     * SGR：式样状态机（38/48 的子参数形态在参数表内就地消费）。
+     *
+     * 组合序列正确性（缺陷收口）：38/48 分支由 [applyExtendedColor] 直接把游标
+     * 推进到「下一个待处理参数」，故此处对该两分支 `continue` 跳过统一的 i++，
+     * 否则组合序列（如 `38;5;196;31`）会多跳一位、把紧随其后的参数吞掉。
+     */
     private fun applySgr() {
         var i = 0
         while (i < params.size) {
@@ -428,10 +439,16 @@ class VtParser(private val screen: VtScreen) {
                 21, 22 -> runningStyle = runningStyle.copy(bold = false)
                 24, 25, 27, 29 -> Unit
                 in 30..37 -> runningStyle = runningStyle.copy(fg = code - 30)
-                38 -> i = applyExtendedColor(i, isForeground = true)
+                38 -> {
+                    i = applyExtendedColor(i, isForeground = true)
+                    continue
+                }
                 39 -> runningStyle = runningStyle.copy(fg = null)
                 in 40..47 -> runningStyle = runningStyle.copy(bg = code - 40)
-                48 -> i = applyExtendedColor(i, isForeground = false)
+                48 -> {
+                    i = applyExtendedColor(i, isForeground = false)
+                    continue
+                }
                 49 -> runningStyle = runningStyle.copy(bg = null)
                 in 90..97 -> runningStyle = runningStyle.copy(fg = code - 90 + 8)
                 in 100..107 -> runningStyle = runningStyle.copy(bg = code - 100 + 8)
@@ -465,6 +482,11 @@ class VtParser(private val screen: VtScreen) {
             else -> at + 2 // 形态残缺：吞掉模式参数，安全忽略
         }
     }
+
+    private companion object {
+        /** CSI 数值参数上限（VT 惯例 16 位）；超限一律夹取，防溢出致语义漂移。 */
+        const val MAX_PARAM = 65535
+    }
 }
 
 // ── 256 色板与真彩最近映射（确定性）──────────────────────────────────
@@ -497,13 +519,22 @@ object VtPalette {
         }
     }
 
-    /** 真彩 → 最近色板序号（欧氏距离；平局取小 —— 确定性保证单测稳定）。 */
+    /**
+     * 真彩 → 最近色板序号（欧氏距离；平局取小 —— 确定性保证单测稳定）。
+     *
+     * 分量先按 8 位通道语义夹取到 0..255：越界分量（如 `38;2;1000000;0;0`）
+     * 等同按 255 处理 —— 既不会产生负数距离、也不在平方时溢出（缺陷收口）。
+     * 距离以 Long 累计，对任意 Int 入参都不溢出。
+     */
     fun nearest(r: Int, g: Int, b: Int): Int {
+        val rr = r.coerceIn(0, 255)
+        val gg = g.coerceIn(0, 255)
+        val bb = b.coerceIn(0, 255)
         var bestIndex = 0
-        var bestDistance = Int.MAX_VALUE
+        var bestDistance = Long.MAX_VALUE
         for (index in 0..255) {
             val rgb = rgb(index)
-            val d = squared(rgb[0], r) + squared(rgb[1], g) + squared(rgb[2], b)
+            val d = squared(rgb[0], rr) + squared(rgb[1], gg) + squared(rgb[2], bb)
             if (d < bestDistance) {
                 bestDistance = d
                 bestIndex = index
@@ -512,8 +543,8 @@ object VtPalette {
         return bestIndex
     }
 
-    private fun squared(a: Int, b: Int): Int {
-        val diff = a - b
+    private fun squared(a: Int, b: Int): Long {
+        val diff = (a - b).toLong()
         return diff * diff
     }
 }

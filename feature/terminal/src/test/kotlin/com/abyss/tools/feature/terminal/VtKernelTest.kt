@@ -364,4 +364,72 @@ class VtKernelTest {
         assertEquals(0, s.cursorRow)
         assertEquals(1, s.cursorCol)
     }
+
+    // ── 缺陷收口回归（组合 SGR / 字符串型序列 / 数值上限）──────────────
+
+    /** 首行渲染文本（列宽默认 20；充裕以容纳一次性输出）。 */
+    private fun firstLine(text: String, cols: Int = 20): String =
+        render(text, cols = cols).second.snapshot()[0].text()
+
+    @Test
+    fun extendedColorDoesNotSwallowFollowingParams() {
+        // 38;5;196 之后紧跟的 31 必须生效（旧实现多跳一位，把 31 吞掉）
+        val (_, s) = render("\u001B[38;5;196;31mX")
+        assertEquals(VtStyle(fg = 1), s.snapshot()[0].spans().single().style)
+
+        // 38;2;255;0;0 之后的粗体 1 必须生效（旧实现吞掉 1）
+        val (_, s2) = render("\u001B[38;2;255;0;0;1mX")
+        assertEquals(VtStyle(bold = true, fg = 9), s2.snapshot()[0].spans().single().style)
+
+        // 两条扩展色串联：通道与数值各自独立生效
+        val (_, s3) = render("\u001B[48;5;21;38;5;196mX")
+        assertEquals(VtStyle(fg = 196, bg = 21), s3.snapshot()[0].spans().single().style)
+
+        // 扩展色后接被忽略的 SGR（4 下划线）再接 31：31 仍生效
+        val (_, s4) = render("\u001B[1;38;5;196;4;31mX")
+        assertEquals(VtStyle(bold = true, fg = 1), s4.snapshot()[0].spans().single().style)
+    }
+
+    @Test
+    fun loneExtendedColorAtEndIsUnchanged() {
+        // 无后续参数：修复后与旧行为一致（不回归）
+        val (_, s) = render("\u001B[38;5;196mX")
+        assertEquals(196, s.snapshot()[0].spans().single().style.fg)
+    }
+
+    @Test
+    fun dcsPmApcSosStringsAreSwallowed() {
+        // DCS：ESC P … ESC \ 整段吞掉（旧实现落到 GROUND，内容被当正文打印）
+        assertEquals("ab", firstLine("a\u001BPqrs\u001B\\b"))
+        // PM：ESC ^ … BEL
+        assertEquals("ab", firstLine("a\u001B^proprietary\u0007b"))
+        // APC：ESC _ … ESC \
+        assertEquals("ab", firstLine("a\u001B_apc-payload\u001B\\b"))
+        // SOS：ESC X … ESC \
+        assertEquals("ab", firstLine("a\u001BXsos-payload\u001B\\b"))
+    }
+
+    @Test
+    fun oversizedNumericParamsClampInsteadOfOverflow() {
+        // 超长光标参数：旧实现 *10 累加溢出成负数 → 光标跳错；夹取后稳落末列
+        val (_, s) = render("\u001B[99999999999999999999C") // cols = 10
+        assertEquals(9, s.cursorCol)
+        // 超长 SGR 参数：不抛异常、后续字符照常上屏
+        assertEquals("X", firstLine("\u001B[99999999999999999999mX", cols = 10))
+        // 超长 ECH 计数：夹取后不越界，只清光标之后
+        assertEquals("abc", firstLine("abc\u001B[999999999999X", cols = 10))
+    }
+
+    @Test
+    fun outOfRangeTruecolorComponentsClampAndDoNotOverflow() {
+        // 旧实现 Int 平方溢出成负距离 → 选错色；夹取后等同按 255 处理
+        assertEquals(VtPalette.nearest(255, 0, 0), VtPalette.nearest(1_000_000, 0, 0))
+        assertEquals(
+            VtPalette.nearest(255, 255, 255),
+            VtPalette.nearest(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE),
+        )
+        // 直接喂超范围真彩：仍拿到确定的最近色（基本红 9），不因溢出选到暗色
+        val (_, s) = render("\u001B[38;2;1000000;0;0mX")
+        assertEquals(9, s.snapshot()[0].spans().single().style.fg)
+    }
 }
