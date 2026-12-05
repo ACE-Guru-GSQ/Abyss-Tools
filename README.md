@@ -133,6 +133,10 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 - [ ] **Phase 3 硬核功能接入**：沙箱 Hook 层（机型档案消费方）/ Python 完整引擎
 - [ ] **Phase 4 完善与结项**：Web 控制台 / 设备管理器 / 图标伪装
 
+## 参与贡献
+
+欢迎在 fork 上提交改动。开始前请先读 [AGENTS.md](AGENTS.md)（工程纪律）与 [CONTRIBUTING.md](CONTRIBUTING.md)（提交步骤 / 本地门禁 / fork 上的 CI 语义 / 冲突处理）；外部贡献通道的建档复盘见 [docs/EXTERNAL-CONTRIBUTION-RETRO.md](docs/EXTERNAL-CONTRIBUTION-RETRO.md)。
+
 ## 许可与免责声明
 
 本软件为受限许可（UGRL v1.0）软件：仅供个人学习与安全研究，禁止再分发与商业使用。内置系统级能力（Shell 执行 / 沙箱虚拟化 / 设备伪装），滥用可能违反你所在司法辖区的法律，风险由使用者独自承担。完整条款见 [LICENSE](LICENSE)，App 内亦内置同款声明。
