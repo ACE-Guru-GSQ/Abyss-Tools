@@ -38,6 +38,18 @@ class SemVerTest {
     }
 
     @Test
+    fun `parse 数值段超出 Int 范围时 fail-closed 返回 null`() {
+        // 远端清单（version.json / plugin.json）的版本串不受本仓控制：正则不限
+        // 位数，超大数值段必须按非法输入拒绝，不能把 NumberFormatException
+        // 抛给调用方（AGENTS.md：坏版本号一律拒绝，绝不猜测）。
+        assertNull(SemVer.parse("2147483648.0.0"))
+        assertNull(SemVer.parse("1.2147483648.0"))
+        assertNull(SemVer.parse("1.0.99999999999999"))
+        // 边界值仍然合法
+        assertEquals(Int.MAX_VALUE, SemVer.parse("2147483647.0.0")!!.major)
+    }
+
+    @Test
     fun `parseTag 解析 v 前缀`() {
         assertEquals(SemVer(1, 4, 9), SemVer.parseTag("v1.4.9"))
         assertEquals(SemVer(1, 4, 9, "beta"), SemVer.parseTag("v1.4.9-beta"))
@@ -68,6 +80,24 @@ class SemVerTest {
     @Test
     fun `数值段小于字母段`() {
         assertTrue(SemVer.parse("1.0.0-1")!! < SemVer.parse("1.0.0-alpha")!!)
+    }
+
+    @Test
+    fun `预发布数值标识符超出 Int 范围仍按数值比较`() {
+        // SemVer 规范对数值标识符不设上限：不能用 Int 解析后退化成字符串比较
+        assertTrue(
+            SemVer.parse("1.0.0-alpha.99999999999")!! <
+                SemVer.parse("1.0.0-alpha.100000000000")!!
+        )
+        assertTrue(
+            SemVer.parse("1.0.0-99999999999999")!! <
+                SemVer.parse("1.0.0-100000000000000")!!
+        )
+    }
+
+    @Test
+    fun `区间解析遇超大数值返回 null 不抛异常`() {
+        assertNull(SemVerRange.parse(">=99999999999999.0.0"))
     }
 
     @Test

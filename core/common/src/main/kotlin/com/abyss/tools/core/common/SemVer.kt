@@ -49,8 +49,10 @@ data class SemVer(
         for (i in 0 until n) {
             val x = left[i]
             val y = right[i]
-            val xNum = x.toIntOrNull()
-            val yNum = y.toIntOrNull()
+            // BigInteger 而非 Int: SemVer 规范对数值标识符不设上限，用 Int 解析
+            // 会让超大数值段退化成字符串比较（"999…" < "1000…" 被判成相反）。
+            val xNum = x.toBigIntegerOrNull()
+            val yNum = y.toBigIntegerOrNull()
             val result = when {
                 xNum != null && yNum != null -> xNum.compareTo(yNum)
                 xNum != null -> -1 // 数值段优先级恒低于字母段
@@ -77,13 +79,18 @@ data class SemVer(
             """^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"""
         )
 
-        /** 解析 `1.2.3` / `1.2.3-beta.1+001`；非法输入返回 null。 */
+        /** 解析 `1.2.3` / `1.2.3-beta.1+001`；非法输入（含超出 Int 范围的数值段）返回 null。 */
         fun parse(raw: String): SemVer? {
             val m = PATTERN.matchEntire(raw.trim()) ?: return null
+            // toIntOrNull 而非 toInt：正则不限位数，远端清单里的超大数值段
+            // （"99999999999999.0.0"）必须 fail-closed 拒绝，不能抛 NFE 冒泡到调用方。
+            val major = m.groupValues[1].toIntOrNull() ?: return null
+            val minor = m.groupValues[2].toIntOrNull() ?: return null
+            val patch = m.groupValues[3].toIntOrNull() ?: return null
             return SemVer(
-                major = m.groupValues[1].toInt(),
-                minor = m.groupValues[2].toInt(),
-                patch = m.groupValues[3].toInt(),
+                major = major,
+                minor = minor,
+                patch = patch,
                 preRelease = m.groupValues[4].ifEmpty { null },
                 build = m.groupValues[5].ifEmpty { null },
             )
