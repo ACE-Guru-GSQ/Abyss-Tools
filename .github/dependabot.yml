@@ -18,6 +18,20 @@ updates:
       - "dependencies"
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # 工具链冻结（AGENTS.md：工具链勿单独升降；libs.versions.toml 注明版本矩阵
+      # 与上游 Android-Guru-Agent 对齐、避免重踩版本组合坑）。
+      # Kotlin / AGP / Compose BOM 由里程碑统一升级，不接受机器人单独升降 ——
+      # 实测机器人单独升 Kotlin 2.4.21、AGP 9.5.3 均编译失败。
+      - dependency-name: "org.jetbrains.kotlin:kotlin-gradle-plugin"
+      - dependency-name: "org.jetbrains.kotlin.android"
+      - dependency-name: "org.jetbrains.kotlin.jvm"
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+      - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
+      - dependency-name: "com.android.tools.build:gradle"
+      - dependency-name: "com.android.application"
+      - dependency-name: "com.android.library"
+      - dependency-name: "androidx.compose:compose-bom"
 
   # ── GitHub Actions 动作版本（actions/*、gradle/actions 等）──
   - package-ecosystem: "github-actions"

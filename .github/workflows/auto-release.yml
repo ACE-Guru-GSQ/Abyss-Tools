@@ -134,11 +134,18 @@ jobs:
           else
             sed -i "s/VERSION_NAME: String = \"[^\"]*\"/VERSION_NAME: String = \"$NEW_VERSION\"/" "$APPINFO_FILE"
             sed -i "s/VERSION_CODE: Int = [0-9]*/VERSION_CODE: Int = $NEW_CODE/" "$APPINFO_FILE"
+            # README 首行「当前版本」与 AppInfo 同源（CORE-002 / tools/validate_appinfo.py
+            # 门禁要求二者一致）—— 版本推进时一并同步，避免自动发布造成文档漂移
+            # （否则下一个 PR 的 Validate Manifests 必因 README 落后而变红）。
+            README_FILE="README.md"
+            if [ -f "$README_FILE" ]; then
+              sed -i -E "s|当前版本 \*\*v[0-9.]+ / versionCode [0-9]+\*\*|当前版本 **v$NEW_VERSION / versionCode $NEW_CODE**|" "$README_FILE"
+            fi
             git config user.name "abyss-release-bot"
             git config user.email "noreply@abyss-tool.github"
             # 先提交，后 rebase：带着暂存区 pull --rebase 必然失败
             # （"index contains uncommitted changes"—— v0.7.1 实证踩坑）
-            git add "$APPINFO_FILE"
+            git add "$APPINFO_FILE" "$README_FILE"
             git commit -m "chore(release): bump v$NEW_VERSION (code $NEW_CODE) [skip ci]"
             git pull --rebase origin main
             git push
