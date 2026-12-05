@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.shell.ShellGateway
@@ -59,12 +59,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * 工具箱共享组件：页头 / Shizuku 门禁提示 / 通用卡容器 / 执行状态机与
- * 结果卡 / 终端输出块 / 复制按钮。视觉纪律与 disguise / appmgr 的卡片
- * 家族完全同构（色彩全部来自 AbyssTheme 与 ChipTone，无硬编码色）。
+ * 工具箱共享组件（v0.12 「控制台」重做）。
+ *
+ * 设计取向与「系统控制中心」区分开：那个页面是表单（滑杆 / 开关 / 分段），
+ * 工具箱是**命令行仪表**——等宽数字、状态圆点、一行一结论、原始输出折叠
+ * 到结果抽屉里。信息层级固定为：
+ *   通道状态带 → 四分区导航 → 当前分区的输入与动作 → 结果抽屉
+ * 视觉全部来自 AbyssTheme 与 ChipTone，无硬编码色值（ARC-006 FR-002）。
  */
 
-/** 页头（返回 + 标题 + 通道徽章）。 */
+/** 页头（返回 + 标题 + 一行能力说明）。 */
 @Composable
 internal fun KitHeader(onBack: () -> Unit) {
     Row(
@@ -80,93 +84,117 @@ internal fun KitHeader(onBack: () -> Unit) {
                 contentDescription = "返回",
             )
         }
-        Text(
-            text = "Shizuku 工具箱",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        StatusChip(text = "免 Root · adb shell", tone = ChipTone.INFO)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Shizuku 工具箱",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "adb shell 通道 · 免 Root",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 /**
- * Shizuku 门禁提示（v0.11.17）：未运行 / 未授权时在页面顶部显示**一行**中性
- * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限中心」承担 —— 本卡不再
- * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
+ * 通道状态带（v0.12「控制台」重做 + 权限中心纪律）。
+ *  - 未就绪：不渲染状态带，直接复用其他 18 个功能页同一行 `ShizukuGateNotice`
+ *    —— 授权动作收口到「仪表盘 · 权限中心」，页面顶部不再有整卡门禁；
+ *  - 就绪：绿点 + 「通道就绪」+ 三个等宽指标（变体 / 执行次数 / 最近耗时），
+ *    展开看四变体安装情况。
+ * 底色中性，OK / WARN 只落在徽章上（ARC-006 FR-002）。两个回调保留在签名里，
+ * 调用点零改动。
  */
 @Composable
-internal fun ShizukuGateCard(
+internal fun KitConsoleStrip(
     shizukuStatus: ShizukuStatus,
+    execCount: Int,
+    lastElapsedMs: Long,
     @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
 ) {
+    val context = LocalContext.current
     val running = shizukuStatus as? ShizukuStatus.Running
-    // v0.11.17 权限中心改造：授权动作统一收口到「仪表盘 · 权限中心」，
-    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
-    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
-    ShizukuGateNotice(
-        running = running != null,
-        authorized = running?.authorized == true,
-    )
-}
+    val ready = running?.authorized == true
+    var expanded by rememberSaveable(shizukuStatus) { mutableStateOf(false) }
+    val installedVariants = remember(shizukuStatus) { ShizukuVariants.installed(context) }
 
-/**
- * 可收起的说明卡（面板尾部的「什么是 appops」类长文案）：默认收起，
- * 点标题展开 —— 面板主体（输入 / 按钮）不再被大段说明文挤到屏幕外。
- */
-@Composable
-internal fun KitExpanderCard(
-    title: String,
-    body: String,
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(220),
-        label = "expander-chevron",
-    )
+    if (!ready) {
+        ShizukuGateNotice(running = running != null, authorized = false)
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { expanded = !expanded },
         ) {
+            StatusChip(text = "通道就绪", tone = ChipTone.OK)
             Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
+                text = "通道就绪",
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "${installedVariants.size}/${ShizukuVariant.entries.size} 变体 · $execCount 次 · ${lastElapsedMs}ms",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val chevron by animateFloatAsState(
+                targetValue = if (expanded) 180f else 0f,
+                animationSpec = tween(200),
+                label = "console-chevron",
             )
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = if (expanded) "收起说明" else "展开说明",
-                modifier = Modifier.rotate(chevronRotation),
+                contentDescription = if (expanded) "收起通道详情" else "展开通道详情",
+                modifier = Modifier.rotate(chevron),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
         if (expanded) {
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.size(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ShizukuVariant.entries.forEach { variant ->
+                    val installed = variant in installedVariants
+                    LabeledStatusChip(
+                        text = if (installed) "${variant.displayName} 已装" else "${variant.displayName} 未装",
+                        tone = if (installed) ChipTone.OK else ChipTone.NEUTRAL,
+                    )
+                }
+            }
+            Spacer(Modifier.size(4.dp))
             Text(
-                text = body,
-                style = MaterialTheme.typography.bodySmall,
+                text = "appops / settings / dumpsys 均为官方通道",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
-/** 通用卡容器（默认 surfaceVariant 半透明；面板区块骨架）。 */
+/** 通用卡容器（面板区块骨架）。 */
 @Composable
 internal fun KitCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
@@ -205,7 +233,7 @@ internal fun KitErrorLine(message: String?) {
     )
 }
 
-/** 执行中指示行（running 状态机的外显）。 */
+/** 执行中指示行。 */
 @Composable
 internal fun KitBusyLine(busy: Boolean) {
     if (!busy) return
@@ -226,8 +254,8 @@ internal fun KitBusyLine(busy: Boolean) {
 }
 
 /**
- * 终端样式输出块：等宽字体 + 反色容器（黑底浅字）+ max-h 320dp 可滚动。
- * stdout 用 NEUTRAL（近黑终端色），stderr 用 ERROR（错误色系）。
+ * 终端样式输出块：等宽字体 + 反色容器 + max-h 320dp 可滚动。
+ * stdout 用 NEUTRAL（近黑终端色），stderr 用 ERROR。
  */
 @Composable
 internal fun TerminalBlock(
@@ -284,6 +312,7 @@ internal fun KitCommandCard(
     detail: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    tone: ChipTone = ChipTone.INFO,
 ) {
     Column(
         modifier = Modifier
@@ -297,13 +326,18 @@ internal fun KitCommandCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            LabeledStatusChip(text = "可执行", tone = tone)
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            StatusChip(text = "执行", tone = ChipTone.INFO)
+            Text(
+                text = "执行",
+                style = MaterialTheme.typography.labelSmall,
+                color = tone.content,
+            )
         }
         Spacer(Modifier.size(4.dp))
         Text(
@@ -311,16 +345,20 @@ internal fun KitCommandCard(
             style = MaterialTheme.typography.bodySmall,
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = detail,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** 一次执行的完整记录（结果卡数据源；[toHistoryItem] 派生历史条目）。 */
+/** 一次执行的完整记录（结果抽屉数据源；[toHistoryItem] 派生历史条目）。 */
 internal data class ExecRecord(
     val type: CommandType,
     val label: String,
@@ -333,7 +371,6 @@ internal data class ExecRecord(
     val elapsedMs: Long,
     val error: String?,
 ) {
-    /** exitCode 兜底 -1（通道失败哨兵，历史徽章显示「通道失败」）。 */
     fun toHistoryItem(): CommandHistoryItem = CommandHistoryItem(
         type = type,
         command = command,
@@ -342,7 +379,6 @@ internal data class ExecRecord(
         timestamp = System.currentTimeMillis(),
     )
 
-    /** 复制按钮的完整文本（命令 + stdout + stderr）。 */
     fun fullOutput(): String = buildString {
         append("$ ").append(command)
         if (stdout.isNotBlank()) {
@@ -352,77 +388,124 @@ internal data class ExecRecord(
             append("\n\n[stderr]\n").append(stderr.trim())
         }
     }
+
+    val success: Boolean get() = error == null && exitCode == 0
 }
 
 /**
- * 执行结果卡（三个功能面板共用）：
- * label + exitCode 徽章 + 耗时；命令原文（等宽）；stdout 终端块
- * （黑底浅字 / max-h 320 可滚）；stderr 错误色块；通道失败人话展示。
+ * 结果抽屉（三个面板共用）：**默认折叠**成一行结论（状态点 + 标签 + exit +
+ * 耗时），点开才展开命令原文与 stdout/stderr —— 原始输出不再占据整屏。
  */
 @Composable
-internal fun ExecResultCard(record: ExecRecord?) {
+internal fun KitResultDock(record: ExecRecord?) {
     if (record == null) return
+    var expanded by remember(record) { mutableStateOf(false) }
+    val tone = when {
+        record.error != null -> ChipTone.WARN
+        record.success -> ChipTone.OK
+        else -> ChipTone.ERROR
+    }
+    val chevron by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(200),
+        label = "dock-chevron",
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            .padding(16.dp),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
     ) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            LabeledStatusChip(
+                text = when {
+                    record.error != null -> "通道失败"
+                    record.success -> "成功"
+                    else -> "exit ${record.exitCode}"
+                },
+                tone = tone,
+            )
             Text(
                 text = record.label,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            when {
-                record.error != null -> StatusChip(text = "通道失败", tone = ChipTone.WARN)
-                record.exitCode == 0 -> StatusChip(text = "exit 0", tone = ChipTone.OK)
-                else -> StatusChip(text = "exit ${record.exitCode}", tone = ChipTone.ERROR)
-            }
-            StatusChip(text = "${record.elapsedMs} ms", tone = ChipTone.NEUTRAL)
-        }
-        Spacer(Modifier.size(6.dp))
-        Text(
-            text = record.command,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (record.error != null) {
-            Spacer(Modifier.size(8.dp))
             Text(
-                text = "执行失败：${record.error}",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = ChipTone.ERROR.content,
+                text = if (record.error != null) "—" else "exit ${record.exitCode}",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "${record.elapsedMs}ms",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起输出" else "展开输出",
+                modifier = Modifier.rotate(chevron),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (record.stdout.isNotBlank()) {
-            Spacer(Modifier.size(8.dp))
-            TerminalBlock(text = record.stdout)
+
+        if (!expanded) {
+            Text(
+                text = record.command,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+            )
+        } else {
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
+                Text(
+                    text = record.command,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (record.error != null) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "执行失败：${record.error}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ChipTone.ERROR.content,
+                    )
+                }
+                if (record.stdout.isNotBlank()) {
+                    Spacer(Modifier.size(8.dp))
+                    TerminalBlock(text = record.stdout)
+                }
+                if (record.stderr.isNotBlank()) {
+                    Spacer(Modifier.size(8.dp))
+                    TerminalBlock(text = record.stderr.trim(), tone = ChipTone.ERROR)
+                }
+                Spacer(Modifier.size(10.dp))
+                CopyOutputButton(text = record.fullOutput())
+            }
         }
-        if (record.stderr.isNotBlank()) {
-            Spacer(Modifier.size(8.dp))
-            TerminalBlock(text = record.stderr.trim(), tone = ChipTone.ERROR)
-        }
-        Spacer(Modifier.size(10.dp))
-        CopyOutputButton(text = record.fullOutput())
     }
 }
 
 /**
- * 执行状态机（三个功能面板共用）：running → ShellResult → 结果卡 +
- * 历史落盘；通道失败（ShizukuUnavailableException 等）人话展示。
- *
- * onResult 在 busy 复位之后回调 —— 面板内可直接串联下一条命令
- * （如 appops 写入成功后自动回读系统真实状态）。
+ * 执行状态机（三个面板共用）：running → ShellResult → 结果抽屉 + 历史落盘；
+ * 记 `execCount` / `lastElapsedMs` 给通道状态带显示。
  */
 internal class KitRunner(
     private val gateway: ShellGateway,
@@ -430,6 +513,12 @@ internal class KitRunner(
     private val onFinished: (ExecRecord) -> Unit,
 ) {
     var busy by mutableStateOf(false)
+        private set
+
+    var execCount by mutableStateOf(0)
+        private set
+
+    var lastElapsedMs by mutableStateOf(0L)
         private set
 
     fun execute(
@@ -460,6 +549,8 @@ internal class KitRunner(
                             error = null,
                         ),
                     )
+                    lastElapsedMs = elapsedMs
+                    execCount += 1
                     followUp = { onResult(result) }
                 }
                 .onFailure { e ->
@@ -477,6 +568,8 @@ internal class KitRunner(
                             error = e.message ?: e.javaClass.simpleName,
                         ),
                     )
+                    lastElapsedMs = elapsedMs
+                    execCount += 1
                 }
             busy = false
             followUp?.invoke()

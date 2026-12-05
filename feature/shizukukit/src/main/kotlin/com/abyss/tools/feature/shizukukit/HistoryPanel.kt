@@ -3,6 +3,7 @@ package com.abyss.tools.feature.shizukukit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,15 +33,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
-import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * 历史面板：filesDir/shizuku-kit/history.json 的可视层（最近 50 条，
- * 最新在前）。类型徽章 + 命令文本（等宽）+ exitCode 徽章 + 耗时；
- * 点击回填对应面板（不自动执行）；「清空历史」需确认。
+ * 历史面板（v0.12）：列表行收敛为「结果圆点 + 类型胶囊 + 时间 + 命令」，
+ * 时间轴靠左点列对齐；点条目回填对应面板（不自动执行），清空仍需确认。
  */
 @Composable
 internal fun HistoryPanel(
@@ -53,8 +53,8 @@ internal fun HistoryPanel(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -65,8 +65,8 @@ internal fun HistoryPanel(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "最近 ${records.size} 条（上限 ${HistoryStore.MAX_ITEMS}），点击回填对应面板",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "最近 ${records.size} 条 · 上限 ${HistoryStore.MAX_ITEMS} · 点条目回填",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -74,7 +74,7 @@ internal fun HistoryPanel(
                     onClick = { confirmClear = true },
                     enabled = records.isNotEmpty(),
                 ) {
-                    Text(text = "清空历史", color = MaterialTheme.colorScheme.error)
+                    Text(text = "清空", color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -119,22 +119,57 @@ internal fun HistoryPanel(
     }
 }
 
-/** 历史行：类型徽章 + 命令（等宽，最多 2 行）+ exitCode 徽章；次行时间 + 耗时。 */
+/** 历史行：结果圆点 + 类型胶囊 + 时间 + 命令（等宽两行）+ exit/耗时。 */
 @Composable
 private fun HistoryRow(item: CommandHistoryItem, onClick: () -> Unit) {
-    Column(
+    val resultTone = when {
+        item.exitCode == 0 -> ChipTone.OK
+        item.exitCode < 0 -> ChipTone.WARN
+        else -> ChipTone.ERROR
+    }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatusChip(text = item.type.label, tone = typeTone(item.type))
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp, end = 10.dp)
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(resultTone.content),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                LabeledStatusChip(text = item.type.label, tone = typeTone(item.type))
+                Text(
+                    text = formatHistoryTime(item.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (item.exitCode < 0) "通道失败" else "exit ${item.exitCode}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = resultTone.content,
+                )
+                Text(
+                    text = "${item.elapsedMs}ms",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.size(3.dp))
             Text(
                 text = item.command,
                 style = MaterialTheme.typography.bodySmall,
@@ -142,24 +177,12 @@ private fun HistoryRow(item: CommandHistoryItem, onClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
             )
-            when {
-                item.exitCode == 0 -> StatusChip(text = "exit 0", tone = ChipTone.OK)
-                item.exitCode < 0 -> StatusChip(text = "通道失败", tone = ChipTone.ERROR)
-                else -> StatusChip(text = "exit ${item.exitCode}", tone = ChipTone.ERROR)
-            }
         }
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = formatHistoryTime(item.timestamp) + " · 耗时 ${item.elapsedMs} ms",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
-/** 类型徽章语气：AppOps(青) / 设置(蓝) / Dumpsys(灰)。 */
+/** 类型胶囊语气：AppOps(青) / 设置(蓝) / Dumpsys(灰)。 */
 private fun typeTone(type: CommandType): ChipTone = when (type) {
     CommandType.APPOPS -> ChipTone.INFO
     CommandType.SETTINGS -> ChipTone.OK
