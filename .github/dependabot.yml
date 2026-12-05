@@ -35,6 +35,11 @@ updates:
       # Gradle wrapper 同属工具链冻结（Gradle 8.14 为已验证矩阵成员）。
       - dependency-name: "gradle"
       - dependency-name: "gradle-wrapper"
+      # okhttp 5.x 冻结：其 okhttp-android 构件要求 compileSdk 37，当前编译目标
+      # android-36、AGP 8.13.2 上限亦为 36 —— 升级会倒逼整条工具链升级（同属
+      # 「工具链勿单独升降」）。待 compileSdk 37 工具链里程碑落地后解除本条。
+      - dependency-name: "com.squareup.okhttp3:*"
+        versions: [">=5.0.0"]
 
   # ── GitHub Actions 动作版本（actions/*、gradle/actions 等）──
   - package-ecosystem: "github-actions"
