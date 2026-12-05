@@ -1,14 +1,14 @@
 # N-LANG-002 · Java 契约层（AIDL 双向桥 · DexClassLoader · Shizuku 薄桥）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力）  
-> 状态：**规划中 · 待实现（M2 第一顺位）** ｜ 优先级：**P1** ｜ 里程碑：**M2** ｜ 承载形态：**新增能力** ｜ 基线：**v0.11.9 / versionCode 83** ｜ 编制日期：**2026-12-05**
+> 状态：**部分落地（v0.11.19 · Java 契约 + ABI 快照；`:core:bridge` / AIDL 待 M2）** ｜ 优先级：**P1** ｜ 里程碑：**M2** ｜ 承载形态：**新增能力** ｜ 基线：**v0.11.9 / versionCode 83** ｜ 编制日期：**2026-12-05**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-LANG-002` |
 | 所属域 | 新增能力 |
 | 承载形态 | 新增能力（边界层） |
-| 当前状态 | 规划中 · 待实现 |
+| 当前状态 | 部分落地（v0.11.19 · Java 契约 + ABI 快照） |
 | 优先级 / 里程碑 | P1 / M2 |
 | 组织与基线 | 上游 `N-LANG-001`；`abyss-plugin-linux` 13 份 AIDL；`HOST_API_VERSION = 2` |
 | 标签 | Java · AIDL · DexClassLoader · Shizuku · ABI 快照 |
@@ -29,10 +29,22 @@
 
 | 落点 | 内容 |
 | --- | --- |
-| `plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/` | `AbyssPlugin.java`（`onInstalled / onEnabled / onDisabled` 生命周期）、`AbyssPluginHost.java`（受限宿主能力：配置读写、`ShellGateway` 代理）、`HostApiConstants.java`（与 `PluginContract.HOST_API_VERSION` 单一事实源对齐，禁止硬拷贝数值） |
+| `plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/spi/` | `AbyssPlugin.java`（`onInstalled / onEnabled / onDisabled` 生命周期）、`AbyssPluginHost.java`（受限宿主能力：配置读写、`ShellGateway` 代理）、`HostApiConstants.java`（与 `PluginContract.HOST_API_VERSION` 单一事实源对齐，禁止硬拷贝数值） |
 | `core/bridge/`（新建 Android library） | Shizuku AAR 的 `ShizukuBinderWrapper` / `SystemServiceHelper` 薄封装、`AppOps` / `DevicePolicyManager` hidden API wrapper；**只放 Android 侧实现** |
 | 宿主 AIDL | `IAbyssPlugin` / `IAbyssPluginHost`，与 linux 仓既有 AIDL 同纪律：`onBind` 校验调用方 + `SessionGrant`，`HostCallerGuard` 不得绕过 |
 | `settings.gradle.kts` / `ARC-002` | `:core:bridge` 必须同步登记模块地图与依赖方向；不得反向依赖 `app` / `feature` |
+
+### 3.1 已落地切片（v0.11.19）
+
+| 落点 | 状态 | 说明 |
+| --- | --- | --- |
+| `plugin-sdk/plugin-api/src/main/java/**/api/spi/`（5 个纯 Java 契约） | ✅ | `AbyssPlugin` / `AbyssPluginHost` / `ShellGateway` / `ShellResult` / `HostApiConstants` |
+| ABI 快照 | ✅ | `plugin-sdk/plugin-api/abi/plugin-api.txt`（20 条签名）+ `PluginAbiSnapshotTest`，`./gradlew test` 零漂移 |
+| `:core:bridge`（Shizuku 薄桥 / hidden API） | ⏳ M2 后续 | 需 Android 依赖与 `docs/SECURITY.md` 反射调用面登记 |
+| 宿主 AIDL `IAbyssPlugin` / `IAbyssPluginHost` | ⏳ M2 后续 | 与 `:core:bridge` 同批；linux 仓 AIDL 纪律对齐后再开 |
+
+> `HostApiConstants.hostApiVersion()` 直接读 Kotlin `PluginContract.HOST_API_VERSION`，
+> Java 侧不复制数值（FR-004 / §6）。
 
 ## 4. 功能需求
 
@@ -49,7 +61,7 @@
 
 | 编号 | 验收条件 |
 | --- | --- |
-| AC-001 | ABI 快照单测通过：`./gradlew :plugin-sdk:plugin-api:test` 比对快照零漂移。 |
+| AC-001 | ABI 快照单测通过：`./gradlew test` 中 `PluginAbiSnapshotTest` 比对 `abi/plugin-api.txt` 零漂移（快照 20 条）。 |
 | AC-002 | 纯 Java entry DEX 在宿主内加载 / 卸载成功且宿主不重启（`N-PLG-001` 联动用例）。 |
 | AC-003 | `python3 tools/lang_budget.py` 报 Java ≤ 8% 且零越界文件（Java 只出现在白名单目录）。 |
 | AC-004 | AIDL 生成物与 linux 仓 `plugin.json` 的 `provides: linux-runtime-v1` 一致；`HOST_API` 数值与 `PluginContract` 单一事实源相等。 |
@@ -80,3 +92,5 @@
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1 | 2026-12-05 | 从 `N-LANG-001 §4.1` 拆分为独立 spec；FR / AC 原文保留，补 FR-006 与模块登记要求。 |
+| 0.3 | 2026-12-05 | Java 契约落到 `api.spi` 子包：与 Kotlin 进程内占位接口 `AbyssPlugin` 同名不同包，避免 `Redeclaration`；两者受众不同（进程内实例化 vs DexClassLoader SPI）。 |
+| 0.2 | 2026-12-05 | 落地第一切片：5 个纯 Java 契约 + ABI 快照（`PluginAbiSnapshotTest`）；`HOST_API` 由 Kotlin 单一事实源直读，不复制数值。`:core:bridge` 与 AIDL 留待 M2。 |

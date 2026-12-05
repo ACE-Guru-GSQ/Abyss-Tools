@@ -228,7 +228,7 @@
 | `N-EXP-005` | 配置备份的加密与跨设备迁移 | 规划中 · 待实现 | P2 | M2 |
 | `N-EXP-006` | 插件权限透明化面板 | 已实现（v0.9.10） | P1 | M1 |
 | `N-LANG-001` | 多语言落地计划（Kotlin 主力 · 四语言边界层总纲） | 规划中 · M2 门禁骨架已落地 | P1 | M2–M4 |
-| `N-LANG-002` | Java 契约层（AIDL / DexClassLoader / Shizuku 薄桥） | 规划中 · 待实现 | P1 | M2 |
+| `N-LANG-002` | Java 契约层（AIDL / DexClassLoader / Shizuku 薄桥） | 部分落地（v0.11.19 · Java 契约 + ABI 快照；core:bridge 待 M2） | P1 | M2 |
 | `N-LANG-003` | Shell 命令资产与 bootstrap | 规划中 · 静态门禁已落地 | P1 | M2 |
 | `N-LANG-004` | Lua 策略沙箱与签名规则包 | 规划中 · 静态门禁已落地 | P1 | M2 |
 | `N-LANG-005` | C++ 本地 PTY 内核（libabyss_pty.so） | 规划中 · 待实现 | P1 | M3 |

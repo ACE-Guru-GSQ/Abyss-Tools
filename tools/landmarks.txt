@@ -21,6 +21,8 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SH
 
 # ── 档位模型（ARC-011 五档，权限判定单一事实源）────────────────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/PrivilegeModels.kt :: enum class PrivilegeTier :: 档位枚举
+plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/spi/AbyssPlugin.java :: public interface AbyssPlugin :: 插件入口契约（N-LANG-002）
+plugin-sdk/plugin-api/abi/plugin-api.txt :: method com.abyss.tools.plugin.api.spi.AbyssPlugin#onInstalled( :: ABI 快照（N-LANG-002 FR-005）
 
 # ── 门禁自保：证本地门禁仍包含本守卫 ─────────────────────────────────
 tools/local_gate.sh :: landmark_check.py :: N-ENG-011 接入 local_gate
