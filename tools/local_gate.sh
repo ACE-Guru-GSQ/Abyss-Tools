@@ -61,16 +61,19 @@ run_gradle() {
 
 # ── Python 门禁部分（与 ci.yml manifests 任务同一组脚本）──────────────
 run_python_gates() {
-  echo "── [1/4] 通道清单 / 夹具 / 版本单一事实源（validate_manifests.py）"
+  echo "── [1/5] 通道清单 / 夹具 / 版本单一事实源（validate_manifests.py）"
   python3 tools/validate_manifests.py
 
-  echo "── [2/4] Spec-Lint（N-ENG-008）"
+  echo "── [2/5] AppInfo 单一事实源一致性（CORE-002 FR-005：AppInfo ↔ gradle ↔ README）"
+  python3 tools/validate_appinfo.py
+
+  echo "── [2/5] Spec-Lint（N-ENG-008）"
   python3 tools/spec_lint.py
 
-  echo "── [3/4] UI 文案预算（UI-001）"
+  echo "── [4/5] UI 文案预算（UI-001）"
   python3 tools/ui_text_budget.py
 
-  echo "── [4/4] 发布说明质量门禁（N-ENG-010，逐文件）"
+  echo "── [5/5] 发布说明质量门禁（N-ENG-010，逐文件）"
   shopt -s nullglob
   local_files=(docs/release-notes/v*.md)
   shopt -u nullglob

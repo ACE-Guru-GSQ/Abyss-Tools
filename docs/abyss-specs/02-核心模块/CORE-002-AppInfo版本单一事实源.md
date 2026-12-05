@@ -33,6 +33,7 @@
 | FR-002 | VERSION_CODE 单调不减，且发布时严格大于通道现值。 |
 | FR-003 | build.gradle.kts 不得出现版本字面量。 |
 | FR-004 | validate_manifests.py 校验 AppInfo ↔ build.gradle.kts ↔ 夹具一致。 |
+| FR-005 | AppInfo.MIN_SDK / TARGET_SDK 必须与 app/build.gradle.kts 的 minSdk / targetSdk 同值；README「当前版本」声明必须与 AppInfo 一致（`tools/validate_appinfo.py`，随 `local_gate.sh --jvm` 入 CI）。 |
 
 > 纪律：每条 FR 必须至少被一条 AC 或一个自动化用例覆盖；下表 AC 为关键验收条件，完整覆盖关系由 `QA-008 需求追溯矩阵` 与 spec-lint 登记校验。需求变更需同步更新本文件与对应的测试夹具（`src/test/resources` 为通道契约镜像）。
 
@@ -56,6 +57,7 @@ object AppInfo {
 | 编号 | 验收条件 |
 |---|---|
 | AC-001 | 修改 VERSION_NAME 后 CI 门禁通过且 version.json 同步。 |
+| AC-002 | 单边改动 AppInfo 的 SDK 档位 / README 当前版本，`tools/local_gate.sh --jvm` 立即红并分别报出两处取值。 |
 
 > 验收方法：纯 JVM 单测（`./gradlew test`）/ CI 门禁脚本 / 真机回归清单（Android 15 与 16 各一台）/ 通道清单校验，按单元性质择一或组合。
 

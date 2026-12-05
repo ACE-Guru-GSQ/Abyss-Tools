@@ -182,10 +182,11 @@ jobs:
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
       #    本地贡献者跑同一脚本得到同一结果；脚本内容：
-      #      [1/4] validate_manifests.py  通道夹具 schema + 版本单一事实源
-      #      [2/4] spec_lint.py           N-ENG-008 规格登记完整性
-      #      [3/4] ui_text_budget.py      UI-001 文案预算
-      #      [4/4] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [1/5] validate_manifests.py  通道夹具 schema + 版本单一事实源
+      #      [2/5] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
+      #      [3/5] spec_lint.py           N-ENG-008 规格登记完整性
+      #      [4/5] ui_text_budget.py      UI-001 文案预算
+      #      [5/5] validate_release_notes.py --markdown  N-ENG-010 逐文件
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
