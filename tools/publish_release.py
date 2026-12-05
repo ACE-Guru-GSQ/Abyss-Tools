@@ -129,12 +129,24 @@ def asset_sha256_from_digest(digest: str | None) -> str | None:
     return digest.removeprefix("sha256:").lower() or None
 
 
+def download_asset_bytes(asset_api_url: str, token: str) -> bytes:
+    """按资产 API 地址回读原始字节（GitHub 会 302 到对象存储，urlopen 自动跟随）。"""
+    req = urllib.request.Request(asset_api_url)
+    req.add_header("Authorization", f"Bearer {token}")
+    req.add_header("Accept", "application/octet-stream")
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return resp.read()
+
+
 def verify_uploaded_asset(repo: str, release_id: int, asset_name: str, expected_sha: str) -> str:
     """回读资产真实 digest 并与预期比对（fail-closed）。
 
     v0.7.0 加固：发布仓 / 主仓各自上传后立即回读 —— 任何环节（传输截断 /
     上传期间源文件被改 / GitHub 入档异常）导致资产字节 ≠ 预期，就地报错
-    拒绝继续（通道清单不会指向一个校验必失败的资产）。返回资产真实摘要。
+    拒绝继续（通道清单不会指向一个校验必失败的资产）。
+
+    digest 字段缺失时不再「跳过比对」：回读资产字节自算摘要，回读失败或
+    不一致一律拒绝 —— 两种路径都必须真的校验过。返回资产真实摘要。
     """
     assets = api("GET", f"/repos/{repo}/releases/{release_id}/assets", TOKEN)
     asset = next((a for a in assets if a["name"] == asset_name), None)
@@ -142,8 +154,18 @@ def verify_uploaded_asset(repo: str, release_id: int, asset_name: str, expected_
         die(f"资产回读失败（{repo} / {asset_name} 不在资产列表）")
     actual = asset_sha256_from_digest(asset.get("digest"))
     if actual is None:
-        print(f"[publish] ⚠ {repo} 资产无 digest 字段（旧版 GitHub）—— 跳过比对")
-        return expected_sha
+        # digest 缺失（旧版 API / GHES）不能「跳过比对」—— 那正是截断上传
+        # 静默通过的 fail-open 口子。改为回读资产字节自算 SHA-256；
+        # 回读失败同样拒绝（无法校验 ⇒ 不可发布）。
+        print(f"[publish] ⚠ {repo} 资产无 digest 字段 —— 回读字节自算 SHA-256 校验")
+        try:
+            payload = download_asset_bytes(asset["url"], TOKEN)
+        except Exception as e:  # noqa: BLE001
+            die(
+                f"资产字节回读失败（{repo} / {asset_name}）：{e}\n"
+                f" —— 无法完成校验，拒绝发布（fail-closed）"
+            )
+        actual = hashlib.sha256(payload).hexdigest()
     if actual != expected_sha:
         die(
             f"资产摘要与构建产物不一致（{repo} / {asset_name}）：\n"
