@@ -45,7 +45,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # 版本推进需要 push 回 main：fetch 深度足够 rebase 竞态
           fetch-depth: 5
