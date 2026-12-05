@@ -139,8 +139,9 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `FRAMEWORK 占位已清零（FEAT-041 处置决策）`() {
-        assertEquals(0, ToolCatalog.tools.count { it.status == ToolStatus.FRAMEWORK })
+    fun `占位词汇位已退役（FEAT-041 清零 → SHL-009 删除枚举）`() {
+        // v0.10.16 目录内清零后，渲染层死分支与枚举词汇位于 SHL-009 P0
+        // 一并删除 —— 「路线图中」占位卡不得回归（统一由能力门禁表达）。
         // battery-doctor 已于 v0.10.11 转正（N-BAT-001，PR #44），不在下线名单
         listOf("code-editor", "time-shift")
             .forEach { assertNull(ToolCatalog.byId(it)) }

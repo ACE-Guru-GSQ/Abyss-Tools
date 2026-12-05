@@ -62,7 +62,7 @@ fun SectionHeader(
     }
 }
 
-/** 语气化状态色：PLUGIN(青) / READY(蓝) / FRAMEWORK(灰) / ERROR(红) / MAX(橙) / ULTRA(紫)。 */
+/** 语气化状态色：PLUGIN(青) / READY(蓝) / NEUTRAL(灰) / ERROR(红) / MAX(橙) / ULTRA(紫)。 */
 enum class ChipTone(val container: Color, val content: Color) {
     INFO(Color(0xFF0F454F), Color(0xFFB4EBF7)),
     OK(Color(0xFF0E425F), Color(0xFFCBE5FF)),

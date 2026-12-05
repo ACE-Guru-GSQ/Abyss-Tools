@@ -62,7 +62,6 @@ fun ToolStatus.tone(): ChipTone = when (this) {
     ToolStatus.READY -> ChipTone.OK
     ToolStatus.BUILT_IN -> ChipTone.OK
     ToolStatus.PLUGIN -> ChipTone.INFO
-    ToolStatus.FRAMEWORK -> ChipTone.NEUTRAL
 }
 
 /** 缺失能力的人话列表（按引导优先级）。 */

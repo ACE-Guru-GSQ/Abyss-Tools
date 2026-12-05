@@ -258,9 +258,8 @@ fun ToolScreen(
                 ToolStatus.BUILT_IN -> {
                     item { BuiltInFeatureCard() }
                 }
-                ToolStatus.FRAMEWORK -> {
-                    item { FrameworkPlaceholderCard() }
-                }
+                // SHL-009 P0：FRAMEWORK 占位分支已删除 —— 目录内早已清零
+                // （FEAT-041），占位语义统一由能力门禁表达，不留不可达死分支。
                 ToolStatus.READY -> {
                     item { ReadyPlaceholderCard() }
                 }
@@ -362,23 +361,6 @@ private fun BuiltInFeatureCard() {
     ) {
         Text(
             text = "主壳内置 · 无需安装插件",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-private fun FrameworkPlaceholderCard() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            .padding(16.dp),
-    ) {
-        Text(
-            text = "路线图中 · 框架占位",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
         )
