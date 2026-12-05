@@ -34,7 +34,7 @@
 | `tools/validate_shell_templates.py` | 占位符 schema / 元字符 / `templates.json` / `shellcheck`；`--self-test` | 已落地 |
 | `tools/validate_lua.py` | 块配对 + 禁用库静态扫描；`--self-test` | 已落地 |
 | `tools/pr_guard.py` | 新增 **R5** 语言目录红线 + 路径级规则去重 + 自检扩到 23 例 | 已落地 |
-| `tools/local_gate.sh` | `--jvm` 扩为 `[1/6]`~`[6/6]`，修正原「`[2/5]` 重复、缺 `[3/5]`」的编号缺陷；语言门禁先自检再实扫 | 已落地 |
+| `tools/local_gate.sh` | `--jvm` 扩为 `[1/8]`~`[6/8]`，修正原「`[2/5]` 重复、缺 `[3/5]`」的编号缺陷；语言门禁先自检再实扫 | 已落地 |
 | `.github/workflows/ci.yml` | `manifests` 注释同步 6 步与 R5；`pr-guard` 注释补 R5 与本地命令 | 已落地 |
 | `SPEC-INDEX.md` | 登记 `N-LANG-001`~`008`，`05-新增能力` 63 → 71，总数 250 → 258 | 已落地 |
 | `QA-008` | 增八组 FR → 门禁/用例 → AC 追溯 | 已落地 |
@@ -57,7 +57,7 @@
 
 | 编号 | 验收条件 |
 | --- | --- |
-| AC-001 | 本地 `local_gate.sh --jvm` 六步全绿，且与 CI `manifests` 日志步骤一一对应。 |
+| AC-001 | 本地 `local_gate.sh --jvm` 八步全绿，且与 CI `manifests` 日志步骤一一对应。 |
 | AC-002 | 三条语言门禁的 `--self-test` 在 CI 日志中均有输出（9 / 13 / 23 例口径）。 |
 | AC-003 | `spec_lint.py` 报「258 个已登记规格 / 258 个文件，编号唯一，头字段齐全，无孤儿」。 |
 | AC-004 | 构造违规样例（kotlin 源集内 `.java`、未声明 token 的模板、`os.execute` 的 Lua）三例均被拦，且改回后即绿（门禁双向验证）。 |

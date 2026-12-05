@@ -1,0 +1,26 @@
+# N-ENG-011 · 地标清单（合并静默回退守卫）
+#
+# 每条：`<仓库相对路径> :: <必须出现的字面量> [:: <来源/说明>]`
+# 规则：
+#   1. 每合入一个「用户可见 / 被下游依赖」的功能，至少登记 1 条入口级地标；
+#      选字面量时挑函数签名或关键表达式，不要挑随时会改的文案。
+#   2. 有意删除功能 → 必须在同一个 PR 里改本清单并写明理由（删除是显式动作）；
+#      若没改清单却丢了地标，CI 会红 —— 那通常意味着某个基于旧 main 的分支
+#      合并时把文件盖回去了（PR #102 被 #114 静默覆盖即此类）。
+#   3. 清单只增不减地膨胀也不行：功能真正下线时同步删条目。
+
+# ── 权限中心（PR #102 / #121；曾被 #114 静默回退一次）──────────────────
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PrivilegeHeroCard( :: 仪表盘档位头卡
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PermissionCenterCard( :: 五类授权集中入口
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun ShizukuGateNotice( :: 功能页一行中性提示
+feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PermissionCenterCard( :: 仪表盘接入权限中心
+feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PrivilegeHeroCard( :: 仪表盘接入档位头卡
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: ShizukuGateNotice( :: 门禁卡收口
+feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 受限模式不得绕过 Shizuku
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径）
+
+# ── 档位模型（ARC-011 五档，权限判定单一事实源）────────────────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/PrivilegeModels.kt :: enum class PrivilegeTier :: 档位枚举
+
+# ── 门禁自保：证本地门禁仍包含本守卫 ─────────────────────────────────
+tools/local_gate.sh :: landmark_check.py :: N-ENG-011 接入 local_gate

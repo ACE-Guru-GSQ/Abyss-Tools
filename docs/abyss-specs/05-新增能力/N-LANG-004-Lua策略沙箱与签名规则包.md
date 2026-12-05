@@ -36,7 +36,7 @@
 | `feature/blueprint` | `DC-008` 增加可选 `policy` 字段（`LUA` 步骤 / 触发器守卫），旧 JSON（仅 `steps + schedule`）100% 向前兼容（`N-BP-001` FR-004） |
 | virus-guard 仓 `rules/*.lua` | 判定策略 / 融合权重 / 白名单规则，作为 `HUB-008 make_patch.py` 的增量载荷；`N-SEC-001` 的 detached 签名覆盖规则包摘要 |
 | `feature/scriptlab` | `ScriptLang` 枚举增 `LUA("Lua", "lua")`，与 Python 同款「运行时缺失诚实标注」 |
-| 门禁 | `tools/validate_lua.py`（已落地）：块关键字配对 + 禁用库静态扫描，入 `local_gate.sh [6/6]` |
+| 门禁 | `tools/validate_lua.py`（已落地）：块关键字配对 + 禁用库静态扫描，入 `local_gate.sh [6/8]` |
 
 ### 3.1 沙箱红线（fail-closed）
 
