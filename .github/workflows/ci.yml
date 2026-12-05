@@ -83,7 +83,7 @@ jobs:
       #    作为 artifact 留存，日志里只剩「N tests failed」时也能逐用例看断言。
       - name: Upload test report (失败可读)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: abyss-tools-test-report
           path: '**/build/reports/tests/'
@@ -109,14 +109,14 @@ jobs:
           echo "✓ 指纹与发布者常量一致（PublisherSignatures.PINNED_SHA256）"
 
       - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: abyss-tools-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: abyss-tools-release-apk
           path: app/build/outputs/apk/release/*.apk
