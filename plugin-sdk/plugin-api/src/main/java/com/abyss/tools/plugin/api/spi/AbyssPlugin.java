@@ -1,7 +1,11 @@
-package com.abyss.tools.plugin.api;
+package com.abyss.tools.plugin.api.spi;
 
 /**
  * 插件入口契约（N-LANG-002 FR-001）。
+ *
+ * <p>与 Kotlin 的 {@code com.abyss.tools.plugin.api.AbyssPlugin}（进程内嵌插件占位契约）
+ * 同名不同包：那个是宿主内直接实例化的 Kotlin 类型，本接口是跨 {@code DexClassLoader}
+ * 的 SPI —— 两者受众不同，不能互相替代。
  *
  * <p>为什么是纯 Java：插件 DEX 由 {@code DexClassLoader} 加载，若契约里出现
  * Kotlin 默认参数 / {@code suspend} / {@code @Serializable}，插件方就必须带上

@@ -1,4 +1,4 @@
-package com.abyss.tools.plugin.api;
+package com.abyss.tools.plugin.api.spi;
 
 /**
  * Shizuku shell 网关的插件侧视图（N-LANG-002 FR-004）。

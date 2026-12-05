@@ -1,4 +1,4 @@
-package com.abyss.tools.plugin.api;
+package com.abyss.tools.plugin.api.spi;
 
 /**
  * shell 执行结果（不可变值对象，N-LANG-002 FR-001）。

@@ -29,7 +29,7 @@
 
 | 落点 | 内容 |
 | --- | --- |
-| `plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/` | `AbyssPlugin.java`（`onInstalled / onEnabled / onDisabled` 生命周期）、`AbyssPluginHost.java`（受限宿主能力：配置读写、`ShellGateway` 代理）、`HostApiConstants.java`（与 `PluginContract.HOST_API_VERSION` 单一事实源对齐，禁止硬拷贝数值） |
+| `plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/spi/` | `AbyssPlugin.java`（`onInstalled / onEnabled / onDisabled` 生命周期）、`AbyssPluginHost.java`（受限宿主能力：配置读写、`ShellGateway` 代理）、`HostApiConstants.java`（与 `PluginContract.HOST_API_VERSION` 单一事实源对齐，禁止硬拷贝数值） |
 | `core/bridge/`（新建 Android library） | Shizuku AAR 的 `ShizukuBinderWrapper` / `SystemServiceHelper` 薄封装、`AppOps` / `DevicePolicyManager` hidden API wrapper；**只放 Android 侧实现** |
 | 宿主 AIDL | `IAbyssPlugin` / `IAbyssPluginHost`，与 linux 仓既有 AIDL 同纪律：`onBind` 校验调用方 + `SessionGrant`，`HostCallerGuard` 不得绕过 |
 | `settings.gradle.kts` / `ARC-002` | `:core:bridge` 必须同步登记模块地图与依赖方向；不得反向依赖 `app` / `feature` |
@@ -38,7 +38,7 @@
 
 | 落点 | 状态 | 说明 |
 | --- | --- | --- |
-| `plugin-sdk/plugin-api/src/main/java/**`（5 个纯 Java 契约） | ✅ | `AbyssPlugin` / `AbyssPluginHost` / `ShellGateway` / `ShellResult` / `HostApiConstants` |
+| `plugin-sdk/plugin-api/src/main/java/**/api/spi/`（5 个纯 Java 契约） | ✅ | `AbyssPlugin` / `AbyssPluginHost` / `ShellGateway` / `ShellResult` / `HostApiConstants` |
 | ABI 快照 | ✅ | `plugin-sdk/plugin-api/abi/plugin-api.txt`（20 条签名）+ `PluginAbiSnapshotTest`，`./gradlew test` 零漂移 |
 | `:core:bridge`（Shizuku 薄桥 / hidden API） | ⏳ M2 后续 | 需 Android 依赖与 `docs/SECURITY.md` 反射调用面登记 |
 | 宿主 AIDL `IAbyssPlugin` / `IAbyssPluginHost` | ⏳ M2 后续 | 与 `:core:bridge` 同批；linux 仓 AIDL 纪律对齐后再开 |
@@ -92,4 +92,5 @@
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1 | 2026-12-05 | 从 `N-LANG-001 §4.1` 拆分为独立 spec；FR / AC 原文保留，补 FR-006 与模块登记要求。 |
+| 0.3 | 2026-12-05 | Java 契约落到 `api.spi` 子包：与 Kotlin 进程内占位接口 `AbyssPlugin` 同名不同包，避免 `Redeclaration`；两者受众不同（进程内实例化 vs DexClassLoader SPI）。 |
 | 0.2 | 2026-12-05 | 落地第一切片：5 个纯 Java 契约 + ABI 快照（`PluginAbiSnapshotTest`）；`HOST_API` 由 Kotlin 单一事实源直读，不复制数值。`:core:bridge` 与 AIDL 留待 M2。 |

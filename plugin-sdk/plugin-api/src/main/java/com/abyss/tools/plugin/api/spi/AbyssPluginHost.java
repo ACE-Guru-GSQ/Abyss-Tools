@@ -1,4 +1,4 @@
-package com.abyss.tools.plugin.api;
+package com.abyss.tools.plugin.api.spi;
 
 /**
  * 插件可见的宿主能力面（N-LANG-002 FR-004，受限代理）。

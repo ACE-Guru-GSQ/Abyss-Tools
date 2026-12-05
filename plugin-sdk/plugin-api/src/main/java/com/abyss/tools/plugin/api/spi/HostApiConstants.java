@@ -1,4 +1,6 @@
-package com.abyss.tools.plugin.api;
+package com.abyss.tools.plugin.api.spi;
+
+import com.abyss.tools.plugin.api.PluginContract;
 
 /**
  * 宿主 API 版本常量（N-LANG-002 FR-004 / §6）。
