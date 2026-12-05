@@ -32,6 +32,9 @@ updates:
       - dependency-name: "com.android.application"
       - dependency-name: "com.android.library"
       - dependency-name: "androidx.compose:compose-bom"
+      # Gradle wrapper 同属工具链冻结（Gradle 8.14 为已验证矩阵成员）。
+      - dependency-name: "gradle"
+      - dependency-name: "gradle-wrapper"
 
   # ── GitHub Actions 动作版本（actions/*、gradle/actions 等）──
   - package-ecosystem: "github-actions"
