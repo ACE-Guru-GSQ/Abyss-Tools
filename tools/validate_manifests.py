@@ -5,6 +5,8 @@
 行为断言，本脚本保证夹具本身不发生手写漂移（字段缺失 / 版本号变形 /
 id 与仓库错位）。发布仓与插件中心仓另有同款校验，三处同构。
 """
+from __future__ import annotations
+
 import json
 import re
 import sys
@@ -23,6 +25,32 @@ def fail(msg: str) -> None:
     errors.append(msg)
 
 
+def read_json(path: Path):
+    """读 JSON 夹具：解析 / 读取失败一律记人话错误并返回 None（不抛 traceback）。
+
+    AGENTS.md 数据契约纪律：坏 JSON 要「拒绝并给人话错误」。夹具坏掉时
+    traceback 会吞掉其余检查项已收集的错误清单，也让失败原因只剩一行
+    Python 内部路径 —— 对贡献者毫无指向性。
+    """
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        fail(f"{path}: 夹具文件缺失")
+    except json.JSONDecodeError as e:
+        fail(f"{path}: JSON 解析失败（第 {e.lineno} 行第 {e.colno} 列）→ {e.msg}")
+    except OSError as e:
+        fail(f"{path}: 读取失败 → {e}")
+    return None
+
+
+def semver_key(value) -> tuple[int, int, int] | None:
+    """版本号 → 可比较元组；非 X.Y.Z 形态返回 None（由 check_version 负责报错）。"""
+    if not isinstance(value, str) or not SEMVER.match(value):
+        return None
+    major, minor, patch = value.split(".")
+    return int(major), int(minor), int(patch)
+
+
 def check_version(value, where: str) -> None:
     if not isinstance(value, str) or not SEMVER.match(value):
         fail(f"{where}: 非法 SemVer → {value!r}")
@@ -31,7 +59,9 @@ def check_version(value, where: str) -> None:
 def check_channel_fixtures() -> None:
     base = Path("core/update/src/test/resources/channel")
     for path in sorted(base.glob("version-*.json")):
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = read_json(path)
+        if data is None:
+            continue
         if data.get("schema") != "abyss-version-v1":
             fail(f"{path}: schema 应为 abyss-version-v1")
         check_version(data.get("versionName"), str(path))
@@ -40,13 +70,18 @@ def check_channel_fixtures() -> None:
             fail(f"{path}: tag({tag}) 与 versionName(v{data.get('versionName')}) 不一致")
         patch = data.get("patch")
         if patch is not None:
+            if not isinstance(patch, dict):
+                fail(f"{path}: patch 应为对象 → {patch!r}")
+                continue
             if not patch.get("url"):
                 fail(f"{path}: patch.url 缺失")
-            if not patch.get("fromTag", "").startswith("v"):
+            if not str(patch.get("fromTag", "")).startswith("v"):
                 fail(f"{path}: patch.fromTag 应为 v 前缀 tag")
     patches_index = base / "patches-index.json"
     if patches_index.exists():
-        data = json.loads(patches_index.read_text(encoding="utf-8"))
+        data = read_json(patches_index)
+        if data is None:
+            return
         if data.get("schema") != "abyss-patches-v1":
             fail(f"{patches_index}: schema 应为 abyss-patches-v1")
         seen = set()
@@ -59,14 +94,22 @@ def check_channel_fixtures() -> None:
 
 def check_plugin_index_fixture() -> None:
     path = Path("core/plugin/src/test/resources/plugins-index.json")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path)
+    if data is None:
+        return
     if data.get("schema") != "abyss-plugin-index-v1":
         fail(f"{path}: schema 应为 abyss-plugin-index-v1")
     plugins = data.get("plugins", [])
+    if not isinstance(plugins, list):
+        fail(f"{path}: plugins 应为数组 → {type(plugins).__name__}")
+        return
     if len(plugins) < 3:
         fail(f"{path}: 插件中心至少登记 3 个引擎级插件（当前 {len(plugins)}）—— v0.8.0 大内置化后的体量红线（六重型插件已内置主壳，只保留构建 / 病毒 / 虚拟机三个引擎级插件）")
     ids = set()
     for p in plugins:
+        if not isinstance(p, dict):
+            fail(f"{path}: 插件项应为对象 → {p!r}")
+            continue
         where = f"{path}[{p.get('id')}]"
         pid = p.get("id", "")
         if pid in ids:
@@ -75,9 +118,10 @@ def check_plugin_index_fixture() -> None:
         for field in ("id", "name", "repo", "category", "version", "minApp", "summary"):
             if not p.get(field):
                 fail(f"{where}: 缺少必填字段 {field}")
-        if not REPO.match(p.get("repo", "")):
-            fail(f"{where}: repo 形态非法 → {p.get('repo')!r}")
-        if not p["repo"].endswith(pid):
+        repo = p.get("repo", "")
+        if not REPO.match(repo):
+            fail(f"{where}: repo 形态非法 → {repo!r}")
+        elif not repo.endswith(pid):
             fail(f"{where}: repo 末段应等于插件 id")
         check_version(p.get("version"), where)
         check_version(p.get("minApp"), where)
@@ -98,7 +142,9 @@ def check_plugin_index_fixture() -> None:
 
 def check_plugin_channel_fixture() -> None:
     path = Path("core/plugin/src/test/resources/plugin-patch-channel.json")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path)
+    if data is None:
+        return
     if data.get("schema") != "abyss-plugin-patches-v1":
         fail(f"{path}: schema 应为 abyss-plugin-patches-v1")
     check_version(data.get("latest"), str(path))
@@ -109,7 +155,9 @@ def check_changelog_fixture() -> None:
     if not path.exists():
         fail(f"{path}: changelog 夹具缺失（changelog.json 消费端测试依赖）")
         return
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = read_json(path)
+    if data is None:
+        return
     if data.get("schema") != "abyss-changelog-v1":
         fail(f"{path}: schema 应为 abyss-changelog-v1")
     entries = []
@@ -118,6 +166,9 @@ def check_changelog_fixture() -> None:
     entries += [("history", e) for e in data.get("history", [])]
     versions = []
     for where, entry in entries:
+        if not isinstance(entry, dict):
+            fail(f"{path}[{where}]: 条目应为对象 → {entry!r}")
+            continue
         check_version(entry.get("versionName"), f"{path}[{where}]")
         versions.append(entry.get("versionName"))
         tag = entry.get("tag")
@@ -125,13 +176,18 @@ def check_changelog_fixture() -> None:
             fail(f"{path}[{where}]: tag({tag}) 与 versionName 不一致")
     if len(versions) != len(set(versions)):
         fail(f"{path}: 条目版本号重复")
-    # latest 必须是最新（严格大于 history 中所有版本的主次修订序）
-    if data.get("latest") is not None and data.get("history"):
-        latest = tuple(int(x) for x in data["latest"]["versionName"].split("."))
-        for h in data["history"]:
-            hv = tuple(int(x) for x in h["versionName"].split("."))
-            if hv >= latest:
-                fail(f"{path}: latest({latest}) 应高于 history 条目({hv})")
+    # latest 必须是最新（严格大于 history 中所有版本的主次修订序）。
+    # 版本形态非法时 semver_key 返回 None —— check_version 已报错，此处跳过比较，
+    # 绝不让坏版本号在比较阶段抛 ValueError 吞掉整份错误清单。
+    if isinstance(data.get("latest"), dict) and data.get("history"):
+        latest_key = semver_key(data["latest"].get("versionName"))
+        if latest_key is not None:
+            for h in data["history"]:
+                if not isinstance(h, dict):
+                    continue
+                history_key = semver_key(h.get("versionName"))
+                if history_key is not None and history_key >= latest_key:
+                    fail(f"{path}: latest({latest_key}) 应高于 history 条目({history_key})")
     print(f"[manifests] changelog 夹具：{len(entries)} 条目校验通过")
 
 
