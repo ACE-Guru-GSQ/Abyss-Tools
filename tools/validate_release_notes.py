@@ -211,7 +211,70 @@ def load_notes_from_markdown(path: Path) -> tuple[str, str]:
     return path.read_text(encoding="utf-8"), m.group(1)
 
 
+def self_test() -> int:
+    """门禁自身回归自检（--self-test）：一组「必须被拒」的坏输入夹具。
+
+    · 占位符（TODO / 待补充 等）必须被拒并点名占位符；
+    · 合并消息（'Merge branch …'）须全篇扫描，列表项亦适用，且行号准确；
+    · 合法发布说明不许误报。
+    """
+    import contextlib
+    import io
+
+    failed = 0
+
+    def check(desc: str, ok: bool, detail: str = "") -> None:
+        nonlocal failed
+        if ok:
+            print(f"[self-test] ✓ {desc}")
+        else:
+            failed += 1
+            print(f"[self-test] ✗ {desc} {detail}", file=sys.stderr)
+
+    def run(notes: str) -> tuple[int, str]:
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(buf), contextlib.redirect_stdout(buf):
+                validate(notes, "0.0.1")
+            return 0, buf.getvalue()
+        except SystemExit as e:
+            return (e.code if isinstance(e.code, int) else 1), buf.getvalue()
+
+    # 夹具 1：占位符 —— 必须被拒并点名（大小写不敏感，'TODO' 也算）
+    code, out = run("- 新增 x 功能说明文案\n- 修复 y 问题说明文案\n- TODO 待补充")
+    check(
+        "占位符必须被拒并点名（TODO）",
+        code == 1 and "占位符" in out and "TODO" in out,
+        f"→ code={code} {out!r}",
+    )
+
+    # 夹具 2：合并消息全篇扫描 —— 第三行 'Merge branch …' 必须报，行号=3
+    code, out = run(
+        "- 新增 x 功能说明文案\n- 修复 y 问题说明文案\n- Merge branch main into dev"
+    )
+    check(
+        "合并消息须全篇扫描且行号正确（第 3 行）",
+        code == 1 and "第 3 行" in out,
+        f"→ code={code} {out!r}",
+    )
+
+    # 反例：合法发布说明不许误报
+    code, out = run(
+        "- 新增省电优化开关\n- 修复工具箱控制台在横屏下错位\n- 提升后台保活稳定性"
+    )
+    check("合法发布说明不许误报", code == 0, f"→ code={code} {out!r}")
+
+    if failed:
+        print(f"[self-test] ✗ {failed} 例不符 —— 发布说明门禁回归失败", file=sys.stderr)
+        return 1
+    print("[self-test] ✓ validate_release_notes 全部夹具符合预期")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    # ── 可选：门禁自身回归自检（python3 tools/validate_release_notes.py --self-test）
+    if "--self-test" in argv:
+        return self_test()
     if len(argv) < 2:
         print(__doc__)
         return 2

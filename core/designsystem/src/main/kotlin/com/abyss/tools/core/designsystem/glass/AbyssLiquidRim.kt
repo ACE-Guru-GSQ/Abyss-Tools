@@ -166,6 +166,7 @@ private fun Modifier.rimGradient(
  * 1 = CLEAR（光带冻结中心 + rim 增益 + 四角点光 + 相对侧暗边）。
  * 冷白高光、预乘 alpha 输出。
  */
+// keep-text: 非 UI 文案（AGSL 着色器源码，非用户可见文本）
 private const val RIM_AGSL = """
 uniform float2 uSize;
 uniform float uStretch;
