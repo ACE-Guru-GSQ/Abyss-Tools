@@ -12,7 +12,11 @@ import re
 import sys
 from pathlib import Path
 
-SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+# 与运行时 `core:common/SemVer.parse` 同一形态：禁止前导零（0|[1-9]\d*），
+# 且每段必须落在 32 位有符号范围内 —— 客户端用 toIntOrNull 解析，超出即
+# 返回 null（fail-closed）。门禁若更宽松，坏版本号就会「过 CI、被客户端整体拒」。
+SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
+INT_MAX = 2**31 - 1
 REPO = re.compile(r"^abyss-tool/abyss-plugin-[a-z0-9]+(-[a-z0-9]+)*$")
 CHANNEL = re.compile(
     r"^https://raw\.githubusercontent\.com/abyss-tool/abyss-plugin-[a-z0-9-]+/main/patches/index\.json$"
@@ -44,16 +48,29 @@ def read_json(path: Path):
 
 
 def semver_key(value) -> tuple[int, int, int] | None:
-    """版本号 → 可比较元组；非 X.Y.Z 形态返回 None（由 check_version 负责报错）。"""
+    """版本号 → 可比较元组；非法形态 / 数值段超 Int 范围返回 None。
+
+    超出 Int 范围的值运行时 `SemVer.parse` 同样返回 null（客户端会整体拒绝
+    该清单），所以这里也不让它参与排序比较 —— 由 check_version 报错。
+    """
     if not isinstance(value, str) or not SEMVER.match(value):
         return None
-    major, minor, patch = value.split(".")
-    return int(major), int(minor), int(patch)
+    parts = tuple(int(x) for x in value.split("."))
+    if any(p > INT_MAX for p in parts):
+        return None
+    return parts  # type: ignore[return-value]
 
 
 def check_version(value, where: str) -> None:
     if not isinstance(value, str) or not SEMVER.match(value):
-        fail(f"{where}: 非法 SemVer → {value!r}")
+        fail(f"{where}: 非法 SemVer → {value!r}（须 0|[1-9] 开头，无前导零）")
+        return
+    oversize = [x for x in value.split(".") if int(x) > INT_MAX]
+    if oversize:
+        fail(
+            f"{where}: 版本号数值段超出 Int 范围 → {value!r}（{oversize[0]} > {INT_MAX}）"
+            f"；运行时 SemVer.parse 返回 null，客户端会整体拒绝该清单"
+        )
 
 
 def check_channel_fixtures() -> None:
@@ -209,8 +226,11 @@ def check_version_sync() -> None:
     if not (a_name and a_code):
         fail("check_version_sync: AppInfo.kt 版本字段解析失败（形态变更？）")
         return
-    if not SEMVER.match(a_name.group(1)):
-        fail(f"check_version_sync: AppInfo VERSION_NAME 非 SemVer → {a_name.group(1)!r}")
+    if semver_key(a_name.group(1)) is None:
+        fail(
+            f"check_version_sync: AppInfo VERSION_NAME 非法或数值段超 Int 范围 → "
+            f"{a_name.group(1)!r}"
+        )
         return
     # build.gradle.kts 必须引用 AppInfo 推导变量（结构断言）
     if "versionName = appInfoVersionName" not in gradle_text:
