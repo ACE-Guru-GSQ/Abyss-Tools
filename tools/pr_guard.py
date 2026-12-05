@@ -14,7 +14,9 @@
                        `onClick = {}` / `onClick({})` / `clickable(...) {}` /
                        `clickable {}`(trailing lambda,本仓主流写法)。
                        不可交互改 StatusChip / 纯展示组件,可交互必须接线。
-                       边界:跨行空体(`onClick = {` 换行 `}`)不在逐行范围。
+                       跨行空体(`onClick = {` 换行后直接 `}` / 仅注释体)由
+                       scan_cross_line_empty 前瞻补扫(同一 hunk 连续新增行);
+                       收尾 `}` 若属未改动上下文,`--unified=0` 看不到 → 不猜、不报。
   R2 渠道 URL 白名单 —— 渠道 URL 只认 AbyssChannels / MirrorCatalog
                        (AGENTS.md 模块纪律 4,运行时一律过白名单)。
                        覆盖二者全部 fetch 域:raw 直连、四个 ghproxy 系
@@ -135,6 +137,40 @@ def parse_added_lines(diff_text: str):
             continue  # 删除行:新侧行号不动
         else:
             new_line += 1
+
+
+# R1 跨行空体：`onClick = {` / `clickable {` 换行后直接以 `}` 收尾 —— 逐行
+# 正则看不到跨行结构，此处补一遍「开括号行 → 后续新增行」的前瞻扫描。
+# 边界：只在同一 hunk 内连续新增行判定；收尾 `}` 若属未改动上下文，无法
+# 从 --unified=0 的 diff 里看到，仍不报（不猜）。
+RE_R1_OPEN = re.compile(
+    r"\bonClick\s*=\s*\{\s*$|\bclickable\s*(?:\([^)]*\))?\s*\{\s*$"
+)
+
+
+def scan_cross_line_empty(added: list[tuple[str, int, str]]) -> set[tuple[int, str]]:
+    """跨行空体检测：返回 {(行号, 行文本前 80 字)} 违规集合。"""
+    hits: set[tuple[int, str]] = set()
+    total = len(added)
+    for i, (path, line_no, code) in enumerate(added):
+        low = path.lower()
+        if not low.endswith((".kt", ".kts")) or is_comment(code):
+            continue
+        if not RE_R1_OPEN.search(code):
+            continue
+        prev = line_no
+        for j in range(i + 1, min(total, i + 9)):
+            p2, ln2, c2 = added[j]
+            if p2 != path or ln2 != prev + 1:  # 跨 hunk / 跨文件：不猜
+                break
+            stripped = c2.strip()
+            if stripped.startswith("}"):
+                hits.add((line_no, code.strip()[:80]))
+                break
+            if stripped and not is_comment(stripped):
+                break  # 有真实语句 → 不是空体
+            prev = ln2
+    return hits
 
 
 def is_comment(code: str) -> bool:
@@ -300,12 +336,17 @@ def main(argv: list[str]) -> int:
     if diff_text is not None:
         counts: dict[str, int] = {}
         seen_paths: set[str] = set()
-        for path, line_no, code in parse_added_lines(diff_text):
+        added = list(parse_added_lines(diff_text))
+        cross_line = scan_cross_line_empty(added)
+        for path, line_no, code in added:
             path_rules = []
             if path not in seen_paths:
                 seen_paths.add(path)
                 path_rules = scan_path(path)
-            for rule, detail in path_rules + scan(path, line_no, code):
+            line_hits = path_rules + scan(path, line_no, code)
+            if (line_no, code.strip()[:80]) in cross_line:
+                line_hits.append(("R1", code.strip()[:80] + " 〈跨行空体〉"))
+            for rule, detail in line_hits:
                 counts[rule] = counts.get(rule, 0) + 1
                 # 行号缺省(二进制等)退化为文件级注解
                 loc = f"file={path},line={line_no}" if line_no > 0 else f"file={path}"
