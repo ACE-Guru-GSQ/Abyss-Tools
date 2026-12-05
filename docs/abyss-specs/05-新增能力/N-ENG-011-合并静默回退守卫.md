@@ -73,7 +73,7 @@ QA-003 与 `pr_guard` 各自负责。
 | 编号 | 验收标准 |
 |---|---|
 | AC-001 | `python3 tools/landmark_check.py --self-test` 6/6 通过。 |
-| AC-002 | 对当前 main 跑实扫，10 个地标全部在位，输出「✅ landmark-check 通过」。 |
+| AC-002 | 对当前 main 跑实扫，清单内全部地标在位，输出「✅ landmark-check 通过」。 |
 | AC-003 | 复现 #114 事故：把 `DashboardScreen.kt` 换回改造前版本，门禁 exit 1 并指名 `PermissionCenterCard(`。 |
 | AC-004 | `local_gate.sh --jvm` 输出 `[8/8]`，且与 `ci.yml` manifests 注释逐条对应。 |
 | AC-005 | 清单为空 / 格式错 / 重复条目三种坏输入均 exit 1。 |
@@ -83,3 +83,4 @@ QA-003 与 `pr_guard` 各自负责。
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
 | 0.1 | 2026-12-05 | 首版：地标校验脚本 + 10 条地标 + local_gate 第 8 步 + ci.yml 注释；依据 #102/#114 静默回退事故。 |
+| 0.2 | 2026-12-05 | 清单随 `N-LANG-002` 增至 12 条（插件入口契约 + ABI 快照）；AC-002 去掉固定条数。 |

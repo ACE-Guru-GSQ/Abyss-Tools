@@ -1,0 +1,22 @@
+# plugin-api ABI 快照（N-LANG-002 FR-005）—— 由 PluginAbiSnapshotTest 比对，勿手改
+# 有意变更：先提升 PluginContract.HOST_API_VERSION（FR-002），再同步本文件；快照 diff 即评审点
+ctor com.abyss.tools.plugin.api.ShellResult(int, java.lang.String, java.lang.String)
+method com.abyss.tools.plugin.api.AbyssPlugin#onDisabled() void
+method com.abyss.tools.plugin.api.AbyssPlugin#onEnabled(AbyssPluginHost) void
+method com.abyss.tools.plugin.api.AbyssPlugin#onInstalled(AbyssPluginHost) void
+method com.abyss.tools.plugin.api.AbyssPluginHost#pluginId() java.lang.String
+method com.abyss.tools.plugin.api.AbyssPluginHost#readConfig() java.lang.String
+method com.abyss.tools.plugin.api.AbyssPluginHost#shell() ShellGateway
+method com.abyss.tools.plugin.api.AbyssPluginHost#writeConfig(java.lang.String) void
+method com.abyss.tools.plugin.api.HostApiConstants#hostApiVersion() int
+method com.abyss.tools.plugin.api.ShellGateway#exec(java.lang.String, int) ShellResult
+method com.abyss.tools.plugin.api.ShellResult#exitCode() int
+method com.abyss.tools.plugin.api.ShellResult#stderr() java.lang.String
+method com.abyss.tools.plugin.api.ShellResult#stdout() java.lang.String
+method com.abyss.tools.plugin.api.ShellResult#succeeded() boolean
+method com.abyss.tools.plugin.api.ShellResult#toString() java.lang.String
+type com.abyss.tools.plugin.api.AbyssPlugin interface
+type com.abyss.tools.plugin.api.AbyssPluginHost interface
+type com.abyss.tools.plugin.api.HostApiConstants class final
+type com.abyss.tools.plugin.api.ShellGateway interface
+type com.abyss.tools.plugin.api.ShellResult class final
