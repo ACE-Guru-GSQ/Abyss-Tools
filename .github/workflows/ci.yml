@@ -148,8 +148,11 @@ jobs:
   # 与 pr-lint（标题）互补：只扫 PR 新增行，存量代码零影响，把 AGENTS.md
   # 成文纪律升级为 CI 门禁 —— R1 死点击族（历史复发 4+ 次）/ R2 渠道 URL
   # 白名单（模块纪律 4）/ R3 SDK 整组红线（ADR-003，勿单独升降）/
-  # R4 玻璃 API 归口（模块纪律 1）。脚本 = tools/pr_guard.py（四仓同构），
-  # 本地同款可跑：git diff --unified=0 main...HEAD | python3 tools/pr_guard.py --diff
+  # R4 玻璃 API 归口（模块纪律 1）/ R5 语言目录红线（N-LANG-001 §3.3：
+  # app/core/feature 的 kotlin 源集内禁止新增 .java/.cpp/.lua/.sh）。
+  # 脚本 = tools/pr_guard.py（四仓同构），本地同款可跑：
+  #   python3 tools/pr_guard.py --self-test
+  #   git diff --unified=0 main...HEAD | python3 tools/pr_guard.py --diff
   pr-guard:
     name: PR Guard (diff red-lines)
     runs-on: ubuntu-latest
@@ -182,11 +185,16 @@ jobs:
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
       #    本地贡献者跑同一脚本得到同一结果；脚本内容：
-      #      [1/5] validate_manifests.py  通道夹具 schema + 版本单一事实源
-      #      [2/5] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
-      #      [3/5] spec_lint.py           N-ENG-008 规格登记完整性
-      #      [4/5] ui_text_budget.py      UI-001 文案预算
-      #      [5/5] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [1/6] validate_manifests.py  通道夹具 schema + 版本单一事实源
+      #      [2/6] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
+      #      [3/6] spec_lint.py           N-ENG-008 规格登记完整性
+      #      [4/6] ui_text_budget.py      UI-001 文案预算
+      #      [5/6] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [6/6] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
+      #            Java ≤8% / C++ ≤6% / Lua ≤4% / Shell ≤2% / Python ≤5% +
+      #            §3.1 目录白名单）+ validate_shell_templates.py（占位符 /
+      #            元字符 / templates.json / shellcheck）+ validate_lua.py
+      #            （块配对 + 禁用库）；三者均先跑 --self-test，防止空跑失灵
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 

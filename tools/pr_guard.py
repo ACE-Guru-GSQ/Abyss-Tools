@@ -31,6 +31,12 @@
   R4 玻璃 API 归口   —— vendored 玻璃库(com.kyant.backdrop)只允许
                        core:designsystem glass 包与 vendor 本体引用
                        (AGENTS.md 模块纪律 1:业务组件零感知底层库)。
+  R5 语言目录红线   —— N-LANG-001 §3.3:app / core/* / feature/* 的
+                       `src/main/kotlin/` 源集内禁止新增 .java / .cpp / .cc /
+                       .c / .h / .hpp / .lua / .sh 文件。非 Kotlin 代码只允许
+                       进 §3.1 白名单目录(plugin-sdk/plugin-api、core/bridge、
+                       core/shell 资源、native/pty 等),否则 lang_budget
+                       的目录归属校验同样会红。
 
 用法:
   BASE_SHA=... HEAD_SHA=... python3 tools/pr_guard.py          # CI(PR 事件)
@@ -84,6 +90,15 @@ RE_CHANNEL_URL = re.compile(
 RE_SDK_PIN = re.compile(r"\b(targetSdk|minSdk|compileSdk)\s*=\s*\"?(\d+)\"?")
 RE_BACKDROP_IMPORT = re.compile(r"\bimport\s+com\.kyant\.backdrop\b")
 
+# R5 语言目录红线（N-LANG-001 §3.3）：app / core/* / feature/* 的 kotlin 源集
+# 只允许 Kotlin。非 Kotlin 语言一律走 §3.1 白名单目录，从根上堵住「顺手在
+# ViewModel 旁边放个 .java / .lua」的语言蔓延。
+R5_FORBIDDEN_SUFFIXES = (".java", ".cpp", ".cc", ".cxx", ".c", ".h", ".hh",
+                          ".hpp", ".lua", ".sh")
+RE_R5_KOTLIN_SOURCE_SET = re.compile(
+    r"^(?:app/src/main/kotlin|(?:core|feature)/[^/]+/src/main/kotlin)/"
+)
+
 TITLE_RE = re.compile(
     r"^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
     r"(\([a-z0-9:._/-]+\))?!?: .+"
@@ -94,6 +109,7 @@ RULE_MSG = {
     "R2": "R2 渠道 URL 硬编码:raw/镜像/Release 资产 URL 仅允许 AbyssChannels/MirrorCatalog(core/common)与测试夹具 —— 业务代码一律走白名单(AGENTS.md 模块纪律 4)",
     "R3": "R3 SDK 整组红线:targetSdk=28(ADR-003 SELinux 红线)/minSdk=26/compileSdk=36,禁止单点改动 —— 升级须整组联动并过全量 CI(AGENTS.md 工具链节)",
     "R4": "R4 玻璃 API 越界:vendored 玻璃库(com.kyant.backdrop)仅限 core:designsystem glass 包与 vendor 本体 —— 业务组件经 designsystem glass 包(AGENTS.md 模块纪律 1)",
+    "R5": "R5 语言目录红线:app/core/feature 的 src/main/kotlin 源集内禁止新增 .java/.cpp/.lua/.sh —— 非 Kotlin 代码只允许进 N-LANG-001 §3.1 白名单目录(plugin-sdk/plugin-api、core/bridge、core/shell 资源、native/pty 等)",
 }
 
 
@@ -124,6 +140,15 @@ def parse_added_lines(diff_text: str):
 def is_comment(code: str) -> bool:
     s = code.lstrip()
     return s.startswith(("//", "/*", "*", "*/"))
+
+
+def scan_path(path: str) -> list[tuple[str, str]]:
+    """路径级规则（与新增行数无关，每个文件只报一次）。"""
+    violations: list[tuple[str, str]] = []
+    # R5 语言目录红线
+    if RE_R5_KOTLIN_SOURCE_SET.match(path) and path.lower().endswith(R5_FORBIDDEN_SUFFIXES):
+        violations.append(("R5", f"{path}: kotlin 源集内的非 Kotlin 文件"))
+    return violations
 
 
 def scan(path: str, line_no: int, code: str) -> list[tuple[str, str]]:
@@ -209,7 +234,28 @@ def self_test() -> int:
     if failed:
         print(f"[self-test] ✗ {failed}/{len(cases)} 例不符 —— 规则回归失败", file=sys.stderr)
         return 1
-    print(f"[self-test] ✓ {len(cases)} 例全部符合预期")
+    # R5 路径级规则：必须报 / 不许报
+    path_cases = [
+        ("core/common/src/main/kotlin/com/abyss/tools/core/common/Legacy.java", "R5"),
+        ("feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/policy.lua", "R5"),
+        ("app/src/main/kotlin/com/abyss/tools/MainActivity.java", "R5"),
+        ("plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/AbyssPlugin.java", None),
+        ("core/shell/src/main/resources/shell/commands/battery.sh", None),
+        ("native/pty/pty_jni.cpp", None),
+        ("core/common/src/main/kotlin/com/abyss/tools/core/common/SemVer.kt", None),
+    ]
+    for path, expect in path_cases:
+        got = [rule for rule, _ in scan_path(path)]
+        ok = (expect in got) if expect else not got
+        if not ok:
+            failed += 1
+            print(f"[self-test] ✗ 期望 {expect or '无违规'} 实际 {got}:({path})")
+        else:
+            print(f"[self-test] ✓ {expect or '无违规':<5} {path}")
+    if failed:
+        print(f"[self-test] ✗ R5 例不符 —— 规则回归失败", file=sys.stderr)
+        return 1
+    print(f"[self-test] ✓ {len(cases) + len(path_cases)} 例全部符合预期")
     return 0
 
 
@@ -253,8 +299,13 @@ def main(argv: list[str]) -> int:
 
     if diff_text is not None:
         counts: dict[str, int] = {}
+        seen_paths: set[str] = set()
         for path, line_no, code in parse_added_lines(diff_text):
-            for rule, detail in scan(path, line_no, code):
+            path_rules = []
+            if path not in seen_paths:
+                seen_paths.add(path)
+                path_rules = scan_path(path)
+            for rule, detail in path_rules + scan(path, line_no, code):
                 counts[rule] = counts.get(rule, 0) + 1
                 # 行号缺省(二进制等)退化为文件级注解
                 loc = f"file={path},line={line_no}" if line_no > 0 else f"file={path}"
@@ -271,7 +322,7 @@ def main(argv: list[str]) -> int:
         return 1
 
     print("[pr-guard] ✓ PR 红线扫描通过"
-          + ("(diff:死点击族/渠道 URL/SDK 整组/玻璃归口)" if diff_text is not None else "(title-only)"))
+          + ("(diff:死点击族/渠道 URL/SDK 整组/玻璃归口/语言目录)" if diff_text is not None else "(title-only)"))
     return 0
 
 
