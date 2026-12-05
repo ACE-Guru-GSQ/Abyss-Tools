@@ -32,6 +32,7 @@ import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
 import com.abyss.tools.feature.appmgr.AppInfoProvider
 import com.abyss.tools.feature.appmgr.PackageManagerProvider
+import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.disguise.DisguiseSettings
 import com.abyss.tools.feature.guard.GuardSettings
 import com.abyss.tools.feature.settings.SettingsRepository
@@ -228,6 +229,13 @@ class AbyssApplication : Application() {
         // Shevery / Shizuku+ 不需要，但也在此幂等探测一次。
         ShizukuMonitor.ensureInit(this)
         ServiceRegistry.init(this)
+
+        // ── N-BP-002 事件触发动态注册（v0.10.25）──────────────────────────
+        // 充电 / 电量 / 安装类广播属「非豁免隐式广播」：targetSdk ≥ 26 时清单
+        // 静态注册收不到（Android 8.0 隐式广播限制），必须在进程存活时动态注册。
+        // 豁免的开机 / 卸载仍走 manifest 静态接收。注册幂等，失败静默（绝不因
+        // 触发器注册阻断启动）。
+        runCatching { TriggerReceiver.register(this) }
 
         // ── FEAT-036 图标档位自愈（后台线程）──────────────────────────────
         // 档位扩容后老用户可能残留「两枚 alias 同时 enabled」（manifest 默认

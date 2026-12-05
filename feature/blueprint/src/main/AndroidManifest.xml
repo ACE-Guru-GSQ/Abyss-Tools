@@ -2,11 +2,25 @@
 <!--
   任务蓝图 / 自动化编排 —— 模块 manifest。
 
-  只声明两个 receiver，不声明前台服务：
+  声明三个 receiver，不声明前台服务：
    - ScheduleAlarmReceiver：AlarmManager 精确闹钟到期 → goAsync + 协程执行
      蓝图 → 重排下一次 → finish()。常规命令链在 goAsync 窗口内完成；
    - BootReceiver：RECEIVE_BOOT_COMPLETED → 重排所有带 schedule 的蓝图
-     （闹钟不随重启存活，纯 Context 操作，无 Compose 状态）。
+     （闹钟不随重启存活），并执行带 BOOT 触发器的蓝图（N-BP-002，FR-005）；
+   - TriggerReceiver：N-BP-002 事件触发。**清单里只放系统豁免广播**（本版即
+     卸载 PACKAGE_FULLY_REMOVED）；充电 / 电量 / 安装类非豁免，改由宿主
+     Application.onCreate 调用 TriggerReceiver.register 动态注册（FR-006）。
+
+  N-BP-002 投递义务（Android 8.0 / API 26 隐式广播限制，官方「隐式广播例外情况」
+  清单）：targetSdk ≥ 26 时清单静态注册**只能**收到豁免广播，其余隐式广播即使
+  写在这里也不报错但**永不投递**。因此：
+   - 豁免（清单，进程未起也收得到）：BOOT_COMPLETED（BootReceiver）、
+     ACTION_PACKAGE_FULLY_REMOVED（卸载）；
+   - 非豁免（必须进程内动态注册，仅进程存活期间有效）：
+     ACTION_POWER_CONNECTED / ACTION_POWER_DISCONNECTED / BATTERY_LOW /
+     BATTERY_OKAY / PACKAGE_ADDED —— 动作表见 BlueprintTriggers.kt 的
+     TriggerActions.dynamicActions，与代码同一事实源。
+  ACTION_PACKAGE_REMOVED 属非豁免广播（清单恒不投递），本版未使用。
 
   权限说明：
    - RECEIVE_BOOT_COMPLETED：BootReceiver 必需，在本库 manifest 声明，
@@ -31,6 +45,19 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- N-BP-002 事件触发接收器（清单部分，只声明系统豁免广播）。
+             带 <data scheme="package"> 是必需的：安装 / 卸载广播以
+             package:<包名> 为数据 URI，无 data 的 filter 匹配不到该意图。 -->
+        <receiver
+            android:name="com.abyss.tools.feature.blueprint.TriggerReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_FULLY_REMOVED" />
+                <data android:scheme="package" />
             </intent-filter>
         </receiver>
 

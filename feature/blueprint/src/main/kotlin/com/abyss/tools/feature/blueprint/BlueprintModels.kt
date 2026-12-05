@@ -173,6 +173,8 @@ data class BlueprintManifest(
     val description: String = "",
     val steps: List<BlueprintStep>,
     val schedule: BlueprintSchedule? = null,
+    /** N-BP-002：事件触发器（与 [schedule] 互斥，二选一 —— 见解析器校验闸）。 */
+    val triggers: List<BlueprintTrigger> = emptyList(),
 )
 
 /**
@@ -194,6 +196,10 @@ object BlueprintParser {
 
     /** N-BP-001：REPEAT 次数上限（有界防失控）。 */
     const val REPEAT_MAX = 1000
+
+    /** N-BP-002：电量阈值合法区间（百分比）。 */
+    const val BATTERY_THRESHOLD_MIN = 1
+    const val BATTERY_THRESHOLD_MAX = 100
 
     /** N-BP-001：变量名字符集（字母/下划线开头，后随字母数字下划线）。 */
     val VAR_PATTERN: Regex = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
@@ -342,6 +348,36 @@ object BlueprintParser {
                 require(minute in SchedulePlanner.DAILY_MIN..SchedulePlanner.DAILY_MAX) {
                     "schedule.dailyAtMinute 必须在 ${SchedulePlanner.DAILY_MIN}.." +
                         "${SchedulePlanner.DAILY_MAX}（日内分钟），当前是 $minute"
+                }
+            }
+        }
+
+        // ── N-BP-002（v0.10.25）：触发器与定时互斥 + 触发器字段级校验 ──
+        require(manifest.schedule == null || manifest.triggers.isEmpty()) {
+            "schedule 与 triggers 互斥：一张蓝图要么定时调度，要么事件触发，二选一"
+        }
+        val triggerTypes = manifest.triggers.map { it.type }
+        require(triggerTypes.size == triggerTypes.toSet().size) {
+            "triggers 类型重复：" + triggerTypes.groupingBy { it }.eachCount()
+                .filterValues { it > 1 }.keys.joinToString("、") { it.label }
+        }
+        manifest.triggers.forEachIndexed { index, trigger ->
+            val where = "第 ${index + 1} 个触发器（${trigger.type.label}）"
+            trigger.batteryThresholdPercent?.let { percent ->
+                require(trigger.type.thresholdDirection != null) {
+                    "$where 不支持电量阈值：仅充电 / 电量类触发器可用该字段"
+                }
+                require(percent in BATTERY_THRESHOLD_MIN..BATTERY_THRESHOLD_MAX) {
+                    "$where 的 batteryThresholdPercent 必须在 $BATTERY_THRESHOLD_MIN.." +
+                        "$BATTERY_THRESHOLD_MAX 之间，当前是 $percent"
+                }
+            }
+            trigger.packageFilter?.let { filter ->
+                require(trigger.type.packageScoped) {
+                    "$where 不支持包名过滤：仅安装 / 卸载类触发器可用该字段"
+                }
+                require(filter.isNotBlank()) {
+                    "$where 的 packageFilter 不能为空白（不限包名请省略该字段）"
                 }
             }
         }
