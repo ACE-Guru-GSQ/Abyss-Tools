@@ -34,12 +34,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.designsystem.component.EffectBadge
+import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.BatteryCommands
 import com.abyss.tools.core.shell.BatterySnapshot
 import com.abyss.tools.core.shell.BatteryStatus
+import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.shell.VerifiedShellActions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -70,6 +74,8 @@ fun BatterySpoofScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // SHL-009：生效态断言执行器（诊断自动落诊断中心）
+    val runner = rememberVerifiedRunner()
 
     var snapshot by remember { mutableStateOf<BatterySnapshot?>(null) }
     var systemShowsSpoofed by remember { mutableStateOf<Boolean?>(null) }
@@ -84,6 +90,9 @@ fun BatterySpoofScreen(
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackError by remember { mutableStateOf(false) }
     var feedbackDetail by remember { mutableStateOf<String?>(null) }
+    /** 最近一次动作的生效态（徽章渲染；null = 尚未执行过）。 */
+    var effectTone by remember { mutableStateOf<EffectBadgeTone?>(null) }
+    var effectVerifiedAt by remember { mutableStateOf<Long?>(null) }
 
     /** 读系统当前电池态（进页面 / 应用后验证共用）。 */
     suspend fun readSystem(verifyAgainst: Int? = null) {
@@ -115,29 +124,13 @@ fun BatterySpoofScreen(
         }
     }
 
-    fun run(vararg commands: String, onDone: (Boolean, String) -> Unit) {
-        if (busy) return
-        busy = true
-        scope.launch {
-            var ok = true
-            var detail = ""
-            for (command in commands) {
-                gateway.exec(command)
-                    .onSuccess { r ->
-                        if (!r.isSuccess) {
-                            ok = false
-                            detail = r.stderr.ifBlank { r.stdout }.trim()
-                        }
-                    }
-                    .onFailure { e ->
-                        ok = false
-                        detail = e.message ?: e.javaClass.simpleName
-                    }
-                if (!ok) break
-            }
-            busy = false
-            onDone(ok, detail)
-        }
+    /** 非成功态的统一反馈（SHL-009：Reverted / Blocked 都不是成功，绝不显示「已生效」）。 */
+    fun showFailure(state: EffectState<*>) {
+        feedbackError = true
+        feedback = state.failureHeadline() ?: "未知失败"
+        feedbackDetail = state.failureDetail()
+        effectTone = state.badgeTone()
+        effectVerifiedAt = null
     }
 
     Column(
@@ -194,6 +187,18 @@ fun BatterySpoofScreen(
                 }
                 KeyValueCard(title = "电量伪装状态", rows = rows)
             }
+
+            // ── 生效范围声明 + 生效态徽章（SHL-009：诚实边界上屏）──────
+            item {
+                effectTone?.let { tone ->
+                    EffectBadge(
+                        tone = tone,
+                        honestLabel = VerifiedShellActions.BATTERY_SCOPE.honestLabel,
+                        verifiedAtText = effectVerifiedAt?.let(::formatVerifiedAt),
+                    )
+                }
+            }
+            item { VerifiedScopeCard(VerifiedShellActions.BATTERY_SCOPE) }
 
             // ── 等级滑杆 ───────────────────────────────────────────────
             item {
@@ -334,46 +339,53 @@ fun BatterySpoofScreen(
                     Button(
                         onClick = {
                             val targetLevel = level.toInt()
-                            val commands = buildList {
-                                add(BatteryCommands.setLevel(targetLevel))
-                                add(BatteryCommands.setStatus(status))
-                                if (unplug) {
-                                    add(BatteryCommands.unplug())
-                                } else {
-                                    add(BatteryCommands.setAc(ac))
-                                    add(BatteryCommands.setUsb(usb))
-                                }
-                            }
-                            run(*commands.toTypedArray()) { ok, detail ->
-                                feedbackError = !ok
-                                feedback = if (ok) {
-                                    (if (guardRunning) "伪装值已更新" else "电量伪装已生效") +
-                                        "：${targetLevel}% · ${status.label}" +
-                                        (if (unplug) " · 已拔电" else " · 充电源已写入") +
-                                        (if (guard) " · 守护中" else "")
-                                } else {
-                                    "应用失败（Shizuku 未就绪或系统拒绝）"
-                                }
-                                feedbackDetail = detail.ifBlank { null }
-                                if (ok) {
-                                    settings.batteryLevel = targetLevel
-                                    settings.batteryStatus = status
-                                    settings.batteryUnplug = unplug
-                                    settings.batteryAc = ac
-                                    settings.batteryUsb = usb
-                                    settings.batteryGuard = guard
-                                    settings.batterySpoofActive = true
-                                    if (guard) {
-                                        BatteryGuardService.start(context, targetLevel, status, unplug, ac, usb)
-                                        guardRunning = true
-                                    } else {
+                            if (busy) return@Button
+                            busy = true
+                            scope.launch {
+                                // SHL-009：下发 → 读回断言 → 失败自动回滚，
+                                // 只有读回四项全等才允许说「已生效」。
+                                val state = VerifiedShellActions.batterySpoof(
+                                    runner, gateway,
+                                    level = targetLevel, status = status,
+                                    unplug = unplug, acPower = ac, usbPower = usb,
+                                )
+                                busy = false
+                                when (state) {
+                                    is EffectState.Applied -> {
+                                        feedbackError = false
+                                        feedback = "电量伪装已生效（读回一致）：${state.value.snapshot.level}%" +
+                                            (if (guardRunning) "（已更新）" else "")
+                                        feedbackDetail = null
+                                        effectTone = EffectBadgeTone.APPLIED
+                                        effectVerifiedAt = state.verifiedAtMs
+                                        settings.batteryLevel = targetLevel
+                                        settings.batteryStatus = status
+                                        settings.batteryUnplug = unplug
+                                        settings.batteryAc = ac
+                                        settings.batteryUsb = usb
+                                        settings.batteryGuard = guard
+                                        settings.batterySpoofActive = true
+                                        if (guard) {
+                                            BatteryGuardService.start(context, targetLevel, status, unplug, ac, usb)
+                                            guardRunning = true
+                                        } else {
+                                            BatteryGuardService.stop(context)
+                                            guardRunning = false
+                                        }
+                                        readSystem(verifyAgainst = targetLevel)
+                                    }
+
+                                    is EffectState.Reverted -> {
+                                        // 系统没收下：停守护，绝不让守护去硬压系统拒绝的值
                                         BatteryGuardService.stop(context)
                                         guardRunning = false
+                                        showFailure(state)
                                     }
-                                    // 800ms 后回读系统显示值 —— 「显示即伪装」验证
-                                    scope.launch {
-                                        delay(800)
-                                        readSystem(verifyAgainst = targetLevel)
+
+                                    is EffectState.Blocked -> showFailure(state)
+                                    is EffectState.ProfileOnly -> {
+                                        // 电量伪装无档案路径，理论不可达；防御性处理
+                                        showFailure(state)
                                     }
                                 }
                             }
@@ -389,21 +401,28 @@ fun BatterySpoofScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            BatteryGuardService.stop(context)
-                            guardRunning = false
-                            run(BatteryCommands.reset()) { ok, detail ->
-                                feedbackError = !ok
-                                feedback = if (ok) {
-                                    "已恢复真实电量（守护已停，系统重新同步）"
-                                } else {
-                                    "恢复失败"
-                                }
-                                if (ok) settings.batterySpoofActive = false
-                                feedbackDetail = detail.ifBlank { null }
-                                if (ok) systemShowsSpoofed = null
-                                scope.launch {
-                                    delay(600)
-                                    readSystem()
+                            if (busy) return@OutlinedButton
+                            busy = true
+                            scope.launch {
+                                val state = VerifiedShellActions.batteryReset(runner, gateway)
+                                busy = false
+                                when (state) {
+                                    is EffectState.Applied -> {
+                                        BatteryGuardService.stop(context)
+                                        guardRunning = false
+                                        feedbackError = false
+                                        feedback = "已恢复真实电量（读回确认：更新流已重启）"
+                                        feedbackDetail = null
+                                        effectTone = EffectBadgeTone.APPLIED
+                                        effectVerifiedAt = state.verifiedAtMs
+                                        settings.batterySpoofActive = false
+                                        systemShowsSpoofed = null
+                                        readSystem()
+                                    }
+
+                                    is EffectState.Reverted -> showFailure(state)
+                                    is EffectState.Blocked -> showFailure(state)
+                                    is EffectState.ProfileOnly -> showFailure(state)
                                 }
                             }
                         },

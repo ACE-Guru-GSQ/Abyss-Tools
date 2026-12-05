@@ -35,6 +35,7 @@ object DiagnosticsLog {
         PLUGIN_INDEX("插件索引"),
         PLUGIN_INSTALL("插件安装"),
         SHIZUKU("Shizuku 通道"),
+        EFFECT_VERIFY("生效态断言"),
         NETWORK("网络"),
         BACKUP_RESTORE("备份恢复"),
         CRASH("崩溃防护"),

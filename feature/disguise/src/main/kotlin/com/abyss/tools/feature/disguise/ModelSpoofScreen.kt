@@ -35,24 +35,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.designsystem.component.EffectBadge
+import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.shell.DeviceIdentityCommands
+import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.shell.VerifiedShellActions
 import java.io.File
 import kotlinx.coroutines.launch
 
 /**
  * 机型伪装 —— 三级程度 × 26 款档案，边界明示：
  *
- *  ✅ L1 轻度（即刻生效）：系统设备名（Settings.Global.DEVICE_NAME）——
- *     Shizuku 写入，部分系统界面（快速分享 / 投放 / 关于手机）真实读取；
- *  ✅ L2 标准（档案层）：L1 + Build 指纹档案 → 导出 JSON
- *     （abyss-model-profile-v2），由沙箱双开插件的 Hook 层在虚拟空间内
- *     对目标 App 生效（Build.MODEL / BRAND / FINGERPRINT…）；
- *  ✅ L3 深度：L2 + 全量 Build 字段（BOOTLOADER / HARDWARE / BOARD /
- *     RADIO / ID / TAGS / INCREMENTAL / ABIS…）+ 蓝牙名同步改写 ——
- *     对抗读取多字段做设备指纹的风控 SDK。
+ *  ✅ L1 轻度（即刻生效，读回断言）：系统设备名（Settings.Global.DEVICE_NAME）
+ *     —— Shizuku 写入后读回逐字校验，部分系统界面（快速分享 / 投放 /
+ *     关于手机）真实读取；**不改 Build.MODEL，第三方 App 读不到**；
+ *  ◻ L2 标准（仅档案）：L1 + Build 指纹档案 → 导出 JSON
+ *     （abyss-model-profile-v2），**无 Hook 消费方（N-SBX-001 未落地），
+ *     UI 如实标注「仅导出」，绝不用「已生效」语气**（SHL-009）；
+ *  ◻ L3 深度：L2 + 全量 Build 字段 + 蓝牙名同步改写（读回断言）——
+ *     档案部分同样仅导出。
  *
  *  不装能：无 Root 无法全局改 ro.product.*（系统属性只读）—— 这是
  *  Android 的硬边界，应用级伪装只能走虚拟空间 Hook。
@@ -71,6 +74,8 @@ fun ModelSpoofScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // SHL-009：生效态断言执行器（诊断自动落诊断中心）
+    val runner = rememberVerifiedRunner()
 
     // NB-32（深挖第三轮）：用户输入改 rememberSaveable —— 旋转 / 深浅色切换
     // 触发 Activity 重建时，未应用的表单（档位 / 厂商筛选 / 档案 / 设备名 /
@@ -92,6 +97,10 @@ fun ModelSpoofScreen(
     var feedbackError by remember { mutableStateOf(false) }
     var feedbackDetail by remember { mutableStateOf<String?>(null) }
     var exportedPath by remember { mutableStateOf<String?>(null) }
+    /** SHL-009：设备名（L1）与档案（L2/L3）分开记生效态 —— 档案是 ProfileOnly。 */
+    var nameEffectTone by remember { mutableStateOf<EffectBadgeTone?>(null) }
+    var nameVerifiedAt by remember { mutableStateOf<Long?>(null) }
+    var profileEffectTone by remember { mutableStateOf<EffectBadgeTone?>(null) }
 
     /** 当前生效档案（预置优先，其次自定义字段）。 */
     fun effectiveProfile(): ModelProfile? {
@@ -109,7 +118,7 @@ fun ModelSpoofScreen(
         )
     }
 
-    /** 依档位执行动作序列（命令 + 动作标签配对，逐条 fail-fast）。 */
+    /** 依档位执行动作序列（SHL-009：settings 部分读回断言，档案部分仅导出）。 */
     fun applySpoof() {
         val profile = effectiveProfile()
         if (profile == null) {
@@ -119,97 +128,93 @@ fun ModelSpoofScreen(
             return
         }
         val name = deviceName.ifBlank { profile.name }
-        val commands = buildList {
-            add("settings:设备名" to DeviceIdentityCommands.setDeviceName(name))
-            if (level == SpoofLevel.DEEP) {
-                add("settings:蓝牙名" to DeviceIdentityCommands.setBluetoothName(bluetoothName.ifBlank { name }))
-            }
-        }
         if (busy) return
         busy = true
         scope.launch {
-            var ok = true
-            var detail = ""
-            for ((_, command) in commands) {
-                gateway.exec(command)
-                    .onSuccess { r ->
-                        if (!r.isSuccess) {
-                            ok = false
-                            detail = r.stderr.ifBlank { r.stdout }.trim()
-                        }
-                    }
-                    .onFailure { e ->
-                        ok = false
-                        detail = e.message ?: e.javaClass.simpleName
-                    }
-                if (!ok) break
-            }
-            if (ok) {
-                // 档案导出（L2 / L3）：沙箱 Hook 层消费
-                var exportNote = ""
-                if (level != SpoofLevel.NAME_ONLY) {
-                    val json = DeviceProfiles.exportJson(profile, level)
-                    val dest = File(context.filesDir, "disguise-model-profile.json")
-                    runCatching {
-                        dest.parentFile?.mkdirs()
-                        dest.writeText(json)
-                    }.onSuccess {
-                        exportedPath = dest.absolutePath
-                        exportNote = " · 档案已导出（${if (level == SpoofLevel.DEEP) "全字段" else "标准"}）"
-                    }
-                } else {
-                    File(context.filesDir, "disguise-model-profile.json").delete()
-                    exportedPath = null
-                }
-                settings.modelSpoofLevel = level
-                settings.modelProfileId = selectedProfileId
-                settings.deviceName = name
-                feedbackError = false
-                feedback = "机型伪装已应用（L${level.ordinal + 1} ${level.label}）：$name$exportNote"
-                feedbackDetail = exportedPath
-            } else {
+            // ① 设备名（L1 起）：下发 → 读回逐字相等 → 不一致自动回滚原值
+            val nameState = VerifiedShellActions.deviceName(runner, gateway, name)
+            if (nameState !is EffectState.Applied) {
+                busy = false
                 feedbackError = true
-                feedback = "应用失败（Shizuku 未就绪或系统拒绝）"
-                feedbackDetail = detail.ifBlank { null }
+                feedback = "设备名${nameState.failureHeadline() ?: " 未生效"}"
+                feedbackDetail = nameState.failureDetail()
+                nameEffectTone = nameState.badgeTone()
+                nameVerifiedAt = null
+                return@launch
             }
+            nameEffectTone = EffectBadgeTone.APPLIED
+            nameVerifiedAt = nameState.verifiedAtMs
+
+            // ② L3 深度：蓝牙名（同样读回断言）
+            if (level == SpoofLevel.DEEP) {
+                val btState = VerifiedShellActions.bluetoothName(
+                    runner, gateway, bluetoothName.ifBlank { name },
+                )
+                if (btState !is EffectState.Applied) {
+                    busy = false
+                    feedbackError = true
+                    feedback = "蓝牙名${btState.failureHeadline() ?: " 未生效"}"
+                    feedbackDetail = btState.failureDetail()
+                    return@launch
+                }
+            }
+
+            // ③ 档案导出（L2 / L3）：仅导出，无 Hook 消费方 —— ProfileOnly，
+            //    绝不与「已生效」混在同一排状态里（SHL-009）。
+            var exportNote: String? = null
+            if (level != SpoofLevel.NAME_ONLY) {
+                val json = DeviceProfiles.exportJson(profile, level)
+                val dest = File(context.filesDir, "disguise-model-profile.json")
+                runCatching {
+                    dest.parentFile?.mkdirs()
+                    dest.writeText(json)
+                }.onSuccess {
+                    exportedPath = dest.absolutePath
+                    profileEffectTone = EffectBadgeTone.PROFILE_ONLY
+                    exportNote = "档案已导出（仅档案，不影响其他 App 读到的 Build.*）"
+                }
+            } else {
+                File(context.filesDir, "disguise-model-profile.json").delete()
+                exportedPath = null
+                profileEffectTone = null
+            }
+
+            settings.modelSpoofLevel = level
+            settings.modelProfileId = selectedProfileId
+            settings.deviceName = name
             busy = false
+            feedbackError = false
+            feedback = "设备名已生效（读回一致）：$name" +
+                (if (level == SpoofLevel.DEEP) " · 蓝牙名已生效" else "") +
+                (exportNote?.let { " · $it" } ?: "")
+            feedbackDetail = exportedPath
         }
     }
 
-    /** 恢复真实身份：删除全部覆写项 + 清掉导出档案。 */
+    /** 恢复真实身份：删除全部覆写项（读回断言）+ 清掉导出档案。 */
     fun resetSpoof() {
         if (busy) return
         busy = true
         scope.launch {
-            val commands = listOf(
-                DeviceIdentityCommands.resetDeviceName(),
-                DeviceIdentityCommands.resetBluetoothName(),
-            )
-            var ok = true
-            var detail = ""
-            for (command in commands) {
-                gateway.exec(command)
-                    .onSuccess { r ->
-                        if (!r.isSuccess) {
-                            ok = false
-                            detail = r.stderr.ifBlank { r.stdout }.trim()
-                        }
-                    }
-                    .onFailure { e ->
-                        ok = false
-                        detail = e.message ?: e.javaClass.simpleName
-                    }
-            }
+            val devState = VerifiedShellActions.deviceNameReset(runner, gateway)
+            val btState = VerifiedShellActions.bluetoothNameReset(runner, gateway)
+            val allApplied = devState is EffectState.Applied && btState is EffectState.Applied
             File(context.filesDir, "disguise-model-profile.json").delete()
             exportedPath = null
-            feedbackError = !ok
-            feedback = if (ok) {
-                "已恢复真实身份（设备名 / 蓝牙名覆写项已删除，档案已清理）"
-            } else {
-                "恢复失败（部分命令被系统拒绝）"
-            }
-            feedbackDetail = detail.ifBlank { null }
             busy = false
+            feedbackError = !allApplied
+            feedback = if (allApplied) {
+                "已恢复真实身份（读回确认：覆写项已删除，档案已清理）"
+            } else {
+                val failed = listOf(devState, btState).firstOrNull { it !is EffectState.Applied }
+                "恢复未完成：${failed?.failureHeadline() ?: "未知原因"}"
+            }
+            feedbackDetail = if (allApplied) null else {
+                listOf(devState, btState).firstOrNull { it !is EffectState.Applied }?.failureDetail()
+            }
+            nameEffectTone = devState.badgeTone()
+            nameVerifiedAt = (devState as? EffectState.Applied)?.verifiedAtMs
+            profileEffectTone = null
         }
     }
 
@@ -435,6 +440,26 @@ fun ModelSpoofScreen(
 
             // ── 动作 ───────────────────────────────────────────────────
             item { ExecFeedback(feedback, feedbackError, feedbackDetail) }
+
+            // ── 生效态徽章 + 生效范围（SHL-009：settings 与档案分开陈述）──
+            item {
+                nameEffectTone?.let { tone ->
+                    EffectBadge(
+                        tone = tone,
+                        honestLabel = VerifiedShellActions.DEVICE_NAME_SCOPE.honestLabel,
+                        verifiedAtText = nameVerifiedAt?.let(::formatVerifiedAt),
+                    )
+                }
+            }
+            item {
+                profileEffectTone?.let { tone ->
+                    EffectBadge(
+                        tone = tone,
+                        honestLabel = VerifiedShellActions.MODEL_PROFILE_SCOPE.honestLabel,
+                    )
+                }
+            }
+            item { VerifiedScopeCard(VerifiedShellActions.DEVICE_NAME_SCOPE) }
 
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

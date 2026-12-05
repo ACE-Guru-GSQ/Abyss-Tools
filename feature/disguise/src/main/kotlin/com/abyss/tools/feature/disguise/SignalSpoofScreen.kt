@@ -43,11 +43,12 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.OverlayCommands
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.SignalCommands
-import com.abyss.tools.core.shell.failureSummary
+import com.abyss.tools.core.shell.VerifiedShellActions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -78,6 +79,8 @@ fun SignalSpoofScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // SHL-009：生效态断言执行器（连接性开关读回断言）
+    val runner = rememberVerifiedRunner()
 
     // ── 覆盖层（显示伪装）状态 ────────────────────────────────────────
     var spec by remember { mutableStateOf(settings.signalSpec) }
@@ -139,29 +142,61 @@ fun SignalSpoofScreen(
         if (SignalOverlayService.isRunning) SignalOverlayService.update(newSpec)
     }
 
-    fun apply(label: String, command: String, newFlag: Boolean, onApplied: () -> Unit) {
+    /** 连接性反馈（Applied 之外绝不显示「已生效」语气）。 */
+    fun showConnectivityFeedback(label: String, state: EffectState<Boolean>) {
+        when (state) {
+            is EffectState.Applied -> {
+                feedbackError = false
+                feedback = "$label 已${if (state.value) "开启" else "关闭"}（读回一致）"
+                feedbackDetail = null
+            }
+
+            is EffectState.Reverted -> {
+                feedbackError = true
+                feedback = "$label${state.reason}"
+                feedbackDetail = state.raw
+            }
+
+            is EffectState.Blocked -> {
+                feedbackError = true
+                feedback = "$label${state.error.humanMessage}"
+                feedbackDetail = state.error.technicalDetail
+            }
+
+            is EffectState.ProfileOnly -> {
+                feedbackError = true
+                feedback = "$label${state.note}"
+                feedbackDetail = null
+            }
+        }
+    }
+
+    /** 连接性开关（SHL-009）：官方通道下发 → settings get 读回，不一致自动回滚反向命令。 */
+    fun applyVerified(
+        label: String,
+        toggle: VerifiedShellActions.ConnectivityToggle,
+        enable: Boolean,
+        onApplied: () -> Unit,
+    ) {
         if (busy) return
         busy = true
         scope.launch {
-            gateway.exec(command)
-                .onSuccess { result ->
-                    if (result.isSuccess) {
-                        onApplied()
-                        feedbackError = false
-                        feedback = "$label 已${if (newFlag) "开启" else "关闭"}（真实生效）"
-                        feedbackDetail = null
-                    } else {
-                        feedbackError = true
-                        feedback = "$label 切换被系统拒绝"
-                        feedbackDetail = result.stderr.ifBlank { result.stdout }.trim().ifBlank { null }
-                    }
-                }
-                .onFailure { e ->
-                    feedbackError = true
-                    feedback = "$label 切换失败：${e.message ?: e.javaClass.simpleName}"
-                    feedbackDetail = null
-                }
+            val state = VerifiedShellActions.connectivity(runner, gateway, toggle, enable)
             busy = false
+            if (state is EffectState.Applied) onApplied()
+            showConnectivityFeedback(label, state)
+        }
+    }
+
+    /** 飞行模式回退形态（Android 8~10）：设置项 + 定向广播，读回 settings get。 */
+    fun applyVerifiedLegacy(label: String, enable: Boolean, onApplied: () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val state = VerifiedShellActions.connectivityLegacyAirplane(runner, gateway, enable)
+            busy = false
+            if (state is EffectState.Applied) onApplied()
+            showConnectivityFeedback(label, state)
         }
     }
 
@@ -218,6 +253,9 @@ fun SignalSpoofScreen(
                             else -> "未授予（需 Shizuku 或系统设置页）"
                         },
                     )
+                    // SHL-009：诚实边界上屏（原只写在服务注释里）—— 覆盖层
+                    // 只改屏幕像素，App 读数仍真值，锁屏 / QS 不显示。
+                    add("生效边界" to "仅屏幕像素 · App 读数仍真值 · 锁屏与下拉面板不显示")
                 }
                 KeyValueCard(title = "显示伪装状态", rows = rows)
             }
@@ -559,6 +597,9 @@ fun SignalSpoofScreen(
                 )
             }
 
+            // SHL-009：连接性开关的生效范围声明（真实开关，与快捷设置等价）
+            item { VerifiedScopeCard(VerifiedShellActions.CONNECTIVITY_SCOPE) }
+
             item {
                 Column(
                     modifier = Modifier
@@ -577,9 +618,9 @@ fun SignalSpoofScreen(
                         flag = airplane,
                         busy = busy,
                         onToggle = { enable ->
-                            apply(
+                            applyVerified(
                                 "飞行模式",
-                                SignalCommands.setAirplaneMode(enable),
+                                VerifiedShellActions.ConnectivityToggle.AIRPLANE,
                                 enable,
                             ) { airplane = enable }
                         },
@@ -595,9 +636,11 @@ fun SignalSpoofScreen(
                         flag = mobileData,
                         busy = busy,
                         onToggle = { enable ->
-                            apply("移动数据", SignalCommands.setMobileData(enable), enable) {
-                                mobileData = enable
-                            }
+                            applyVerified(
+                                "移动数据",
+                                VerifiedShellActions.ConnectivityToggle.MOBILE_DATA,
+                                enable,
+                            ) { mobileData = enable }
                         },
                     )
                     Spacer(Modifier.size(6.dp))
@@ -611,7 +654,11 @@ fun SignalSpoofScreen(
                         flag = wifi,
                         busy = busy,
                         onToggle = { enable ->
-                            apply("Wi-Fi", SignalCommands.setWifi(enable), enable) { wifi = enable }
+                            applyVerified(
+                                "Wi-Fi",
+                                VerifiedShellActions.ConnectivityToggle.WIFI,
+                                enable,
+                            ) { wifi = enable }
                         },
                     )
                     Spacer(Modifier.size(12.dp))
@@ -646,17 +693,13 @@ fun SignalSpoofScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
-                                apply("飞行模式（回退）", SignalCommands.setAirplaneModeLegacy(true), true) {
-                                    airplane = true
-                                }
+                                applyVerifiedLegacy("飞行模式（回退）", true) { airplane = true }
                             },
                             enabled = !busy,
                         ) { Text("开启（回退）") }
                         OutlinedButton(
                             onClick = {
-                                apply("飞行模式（回退）", SignalCommands.setAirplaneModeLegacy(false), false) {
-                                    airplane = false
-                                }
+                                applyVerifiedLegacy("飞行模式（回退）", false) { airplane = false }
                             },
                             enabled = !busy,
                         ) { Text("关闭（回退）") }
