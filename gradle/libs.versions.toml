@@ -23,7 +23,7 @@ shizuku = "13.1.5"
 # Dhizuku-API 2.5.3（Maven Central，io.github.iamr0s）：DeviceOwner 身份共享通道 ——
 # ARC-011 只用 init / isPermissionGranted / requestPermission 三个公开方法做
 # 能力探测与授权请求；提供端是否为设备所有者由 DevicePolicyManager 交叉验证。
-dhizuku = "2.5.3"
+dhizuku = "2.8.0"
 # material-icons 官方已停止演进（BOM 2026.02.00 仍映射 1.7.8），显式 pin 同值
 compose-material-icons = "1.7.8"
 junit = "4.13.2"
