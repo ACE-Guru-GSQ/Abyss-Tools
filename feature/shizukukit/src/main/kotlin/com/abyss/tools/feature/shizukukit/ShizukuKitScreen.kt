@@ -2,13 +2,24 @@ package com.abyss.tools.feature.shizukukit
 
 import android.content.pm.PackageManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,9 +27,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -27,31 +43,28 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 分区导航（三个功能面板 + 历史记录）。 */
-internal enum class KitTab(val title: String) {
-    APPOPS("AppOps"),
-    SETTINGS("系统设置"),
-    DUMPSYS("Dumpsys"),
-    HISTORY("历史"),
+/** 四个分区，导航用图标 + 短标签（比 TabRow 的四字纯文本更好扫读）。 */
+internal enum class KitTab(val title: String, val icon: ImageVector) {
+    APPOPS("授权", Icons.Rounded.Lock),
+    SETTINGS("设置", Icons.Rounded.Settings),
+    DUMPSYS("诊断", Icons.Rounded.List),
+    HISTORY("历史", Icons.Rounded.DateRange),
 }
 
 /**
- * Shizuku 工具箱 —— 免 Root 提权指令面板（单页 + Tab 分区）。
+ * Shizuku 工具箱 —— 免 Root 提权指令面板。
  *
- * v0.8.5 易用性重做（用户反馈「页面不行、不好用」）：
- *  - 门禁卡可收起（就绪时默认一行绿徽章，不再常驻占屏幕）；
- *  - 变体感知（Shizuku / Shevery / Shizuku+ / Sui，展开可见安装情况）；
- *  - Dumpsys 面板加搜索过滤；说明卡全部改可收起，面板主体优先。
+ * v0.12 页面重做（用户反馈「页面做的太差，像是系统控制中心的翻版」）：
+ *  - **视觉身份**：从「表单页」改为「控制台」——状态带（通道 / 变体 / 执行
+ *    次数 / 最近耗时）+ 图标导航 + 结果抽屉；等宽数字与状态圆点构成仪表感，
+ *    不再与 SysPower 的分段按钮表单同脸；
+ *  - **信息层级**：门禁卡 → 一行状态带（就绪时可收起全部细节），原始输出
+ *    默认折叠成一行，需要时才展开；
+ *  - **交互**：AppOps 应用/操作项改为选择器 + 大号状态卡；设置项给出
+ *    「当前值 → 新值」对照；诊断按类别分组并可搜索；历史点条即回填。
  *
- * 三大区块均为系统官方通道的可视化封装（fail-closed：非法输入就地拒绝、
- * dumpsys 白名单放行、settings 写入二次确认）：
- *  - AppOps：权限精细管控（allow / deny / default）；
- *  - 系统设置：settings get / put（global / system / secure 三表）；
- *  - Dumpsys：白名单只读诊断；
- *  - 历史：filesDir/shizuku-kit/history.json 持久化（最近 50 条，点击回填）。
- *
- * 通道语义与伪装四件套一致：命令经 [gateway]（Shizuku adb shell 上下文）
- * 执行；状态门禁 [shizukuStatus] 置顶引导。
+ * 三个功能面板仍是官方通道的可视化（fail-closed：非法输入就地拒绝、
+ * dumpsys 白名单放行、settings 写入二次确认），语义不变，只换皮与骨架。
  */
 @Composable
 fun ShizukuKitScreen(
@@ -72,7 +85,6 @@ fun ShizukuKitScreen(
     var historyError by remember { mutableStateOf<String?>(null) }
     var lastRecord by remember { mutableStateOf<ExecRecord?>(null) }
 
-    // load on launch（读档失败 fail-closed：人话错误 + 保留文件，不猜不补）
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { historyFile.load() }
             .onSuccess { historyItems = it }
@@ -80,7 +92,7 @@ fun ShizukuKitScreen(
     }
 
     fun persistHistory(record: ExecRecord) {
-        // save on each command：落盘失败不打断工具主流程，人话提示 + 会话内仍可用
+        // 落盘失败不打断工具主流程：人话提示 + 会话内仍可用
         scope.launch {
             withContext(Dispatchers.IO) { historyFile.push(record.toHistoryItem()) }
                 .onSuccess {
@@ -102,14 +114,13 @@ fun ShizukuKitScreen(
     }
 
     // ── 面板输入态（提升到页面层：历史回填跨 Tab 存活）────────────────────
-    var tab by remember { mutableStateOf(KitTab.APPOPS) }
+    var tab by rememberSaveable { mutableStateOf(KitTab.APPOPS) }
     var appOpsPkg by remember { mutableStateOf("") }
     var appOpsOp by remember { mutableStateOf("") }
     var settingsNamespace by remember { mutableStateOf(SettingsCommands.Namespace.GLOBAL) }
     var settingsKey by remember { mutableStateOf("") }
     var settingsValue by remember { mutableStateOf("") }
 
-    // 已装应用清单（AppOps 选择器一次性加载，Dispatchers.IO）
     var appEntries by remember { mutableStateOf<List<AppEntry>?>(null) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -158,31 +169,21 @@ fun ShizukuKitScreen(
     ) {
         KitHeader(onBack = onBack)
 
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        ) {
-            ShizukuGateCard(
-                shizukuStatus = shizukuStatus,
-                onRequestPermission = onRequestShizukuPermission,
-                onOpenShizuku = onOpenShizuku,
-            )
-        }
+        KitConsoleStrip(
+            shizukuStatus = shizukuStatus,
+            execCount = runner.execCount,
+            lastElapsedMs = runner.lastElapsedMs,
+            onRequestPermission = onRequestShizukuPermission,
+            onOpenShizuku = onOpenShizuku,
+        )
 
-        TabRow(selectedTabIndex = KitTab.entries.indexOf(tab)) {
-            KitTab.entries.forEach { current ->
-                Tab(
-                    selected = current == tab,
-                    onClick = { tab = current },
-                    text = { Text(current.title) },
-                )
-            }
-        }
+        KitTabBar(selected = tab, onSelect = { tab = it })
 
         Box(modifier = Modifier.weight(1f)) {
             when (tab) {
                 KitTab.APPOPS -> AppOpsPanel(
                     runner = runner,
-                    record = lastRecord,
+                    record = lastRecord?.takeIf { it.type == CommandType.APPOPS },
                     pkg = appOpsPkg,
                     onPkgChange = { appOpsPkg = it },
                     op = appOpsOp,
@@ -192,7 +193,7 @@ fun ShizukuKitScreen(
 
                 KitTab.SETTINGS -> SettingsPanel(
                     runner = runner,
-                    record = lastRecord,
+                    record = lastRecord?.takeIf { it.type == CommandType.SETTINGS },
                     namespace = settingsNamespace,
                     onNamespaceChange = { settingsNamespace = it },
                     key = settingsKey,
@@ -203,7 +204,7 @@ fun ShizukuKitScreen(
 
                 KitTab.DUMPSYS -> DumpsysPanel(
                     runner = runner,
-                    record = lastRecord,
+                    record = lastRecord?.takeIf { it.type == CommandType.DUMPSYS },
                 )
 
                 KitTab.HISTORY -> HistoryPanel(
@@ -211,6 +212,54 @@ fun ShizukuKitScreen(
                     error = historyError,
                     onItemTap = ::replay,
                     onClear = ::clearHistory,
+                )
+            }
+        }
+    }
+}
+
+/** 图标导航条：选中项填充 primaryContainer，未选中透明（非 M3 TabRow）。 */
+@Composable
+private fun KitTabBar(selected: KitTab, onSelect: (KitTab) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        KitTab.entries.forEach { item ->
+            val active = item == selected
+            val background = if (active) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+            }
+            val foreground = if (active) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(background)
+                    .clickable { onSelect(item) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = foreground,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = foreground,
                 )
             }
         }

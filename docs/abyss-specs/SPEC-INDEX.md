@@ -89,7 +89,7 @@
 | `SHL-006` | PrivilegedProvider 抽象与 Provider 探测 | 已实现（v0.11.14 · 探测矩阵 / 静态能力面 / follow-startup） | P1 | M1 |
 | `SHL-007` | 信号阈值覆盖（L1 高级实验） | 已实现（v0.11.14 · 写后回读 / 存活监测 / 一键恢复） | P2 | M1 |
 | `SHL-008` | Provider 能力探测页与阈值重放 | 已实现（v0.11.14 · 探测页 / follow-startup / 三段策略） | P2 | M1 |
-| `SHL-009` | 生效态断言层（VerifiedAction / ActionRunner / EffectScope） | 已实现（v0.11.25 · P0 读回断言 + 静态门禁 + FRAMEWORK 死分支清理） | P0 | M1 |
+| `SHL-009` | 生效态断言层（VerifiedAction / ActionRunner / EffectScope） | 已实现（v0.11.27 · P0 读回断言 + 静态门禁 + FRAMEWORK 死分支清理） | P0 | M1 |
 | `SDK-001` | plugin-api 契约与 ABI 演进 | 基线已实现（ABI 桥未落地） | P0 | M0 |
 | `INS-001` | PackageInstallerApkGateway 与发布者指纹 | 基线已实现 | P0 | M0 |
 
