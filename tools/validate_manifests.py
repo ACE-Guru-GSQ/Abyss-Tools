@@ -109,11 +109,12 @@ def check_channel_fixtures() -> None:
             seen.add(key)
 
 
-def check_plugin_index_fixture() -> None:
-    path = Path("core/plugin/src/test/resources/plugins-index.json")
+def check_plugin_index_fixture(path: Path | None = None) -> None:
+    path = path or Path("core/plugin/src/test/resources/plugins-index.json")
     data = read_json(path)
     if data is None:
         return
+    errors_before = len(errors)
     if data.get("schema") != "abyss-plugin-index-v1":
         fail(f"{path}: schema 应为 abyss-plugin-index-v1")
     plugins = data.get("plugins", [])
@@ -138,8 +139,9 @@ def check_plugin_index_fixture() -> None:
         repo = p.get("repo", "")
         if not REPO.match(repo):
             fail(f"{where}: repo 形态非法 → {repo!r}")
-        elif not repo.endswith(pid):
-            fail(f"{where}: repo 末段应等于插件 id")
+        elif repo.rsplit("/", 1)[-1] != pid:
+            # #126：逐字相等。endswith 会让 abyss-plugin-old-app-manager 冒充 app-manager
+            fail(f"{where}: repo 末段应等于插件 id → 实测 {repo.rsplit('/', 1)[-1]!r} vs id {pid!r}")
         check_version(p.get("version"), where)
         check_version(p.get("minApp"), where)
         channel = p.get("patchChannel", "")
@@ -154,7 +156,9 @@ def check_plugin_index_fixture() -> None:
             sha = apk.get("sha256")
             if not isinstance(sha, str) or not re.match(r"^[0-9a-fA-F]{64}$", sha):
                 fail(f"{where}: apk.sha256 缺失或非 64 位十六进制 → {sha!r}")
-    print(f"[manifests] 插件索引夹具：{len(plugins)} 个插件校验通过")
+    # 只有零错误才敢说「通过」—— 否则会在 fail-closed 的同一屏里自相矛盾
+    if len(errors) == errors_before:
+        print(f"[manifests] 插件索引夹具：{len(plugins)} 个插件校验通过")
 
 
 def check_plugin_channel_fixture() -> None:
@@ -318,6 +322,24 @@ def self_test() -> int:
         f"→ {errors!r}",
     )
     errors.clear()
+
+    # 夹具 4（#126）：id 只是 repo 末段的后缀 —— 必须被拒（旧 endswith 会放行同一个夹具）
+    import json as js
+
+    src = Path("core/plugin/src/test/resources/plugins-index.json")
+    if src.is_file():
+        with tempfile.TemporaryDirectory() as td:
+            data = js.loads(src.read_text(encoding="utf-8"))
+            first = data["plugins"][0]
+            # "abyss-plugin-linux" → "plugin-linux"：既是合法 id 形态，又是末段后缀
+            first["id"] = first["repo"].rsplit("/", 1)[-1].split("-", 1)[1]
+            forged = Path(td) / "plugins-index.json"
+            forged.write_text(js.dumps(data, ensure_ascii=False), encoding="utf-8")
+            errors.clear()
+            check_plugin_index_fixture(forged)
+            msg = " ".join(errors)
+            check("id 只是末段后缀必须被拒（#126）", "末段应等于" in msg, f"→ {msg!r}")
+        errors.clear()
 
     if failed:
         print(
