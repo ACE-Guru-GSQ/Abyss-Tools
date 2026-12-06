@@ -16,6 +16,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Pr
 feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PermissionCenterCard( :: 仪表盘接入权限中心
 feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PrivilegeHeroCard( :: 仪表盘接入档位头卡
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: ShizukuGateNotice( :: 门禁卡收口
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: KitConsoleStrip( :: 工具箱通道状态带（就绪态；未就绪复用上一行提示）
 feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 受限模式不得绕过 Shizuku
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径）
 

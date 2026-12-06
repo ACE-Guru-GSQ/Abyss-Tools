@@ -47,7 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -375,26 +377,31 @@ fun SysControlScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         SysControlHeader(onBack = onBack)
+        SysStatusStrip(
+            shizukuStatus = shizukuStatus,
+            busy = runner.busy,
+            journalCount = journalRows.size,
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { ShizukuGateCard(shizukuStatus, onRequestShizukuPermission, onOpenShizuku) }
             item { InlineErrorChip(runner.error) }
 
-            // 域分页（M3 SegmentedButton）：门禁卡 / 错误条 / 会话日志在页签外共用
+            // 域分页（可横滑 FilterChip）：五域等宽分段在窄屏会挤成两行，
+            // 改横向滚动保持单行；选中态由 M3 FilterChip 自带容器色承担。
             item {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SysTab.entries.forEachIndexed { index, tab ->
-                        SegmentedButton(
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(SysTab.entries) { tab ->
+                        FilterChip(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = SysTab.entries.size,
-                            ),
-                        ) { Text(tab.label) }
+                            label = { Text(tab.label) },
+                        )
                     }
                 }
             }
@@ -572,6 +579,44 @@ fun SysControlScreen(
                 onJournalChanged = { refreshJournal() },
             )
         }
+    }
+}
+
+/**
+ * 页面状态带（v0.12 页面重做）：一行给出「授权 / 可撤销条数 / 忙闲」，
+ * 替代原先常驻的整卡门禁 —— 已授权时不再占首屏，未授权时仍是中性提示
+ * （授权动作统一由仪表盘 · 权限中心承担，本页不放按钮）。
+ */
+@Composable
+private fun SysStatusStrip(
+    shizukuStatus: ShizukuStatus,
+    busy: Boolean,
+    journalCount: Int,
+) {
+    val running = shizukuStatus as? ShizukuStatus.Running
+    val tone = when {
+        running == null -> ChipTone.NEUTRAL
+        running.authorized -> ChipTone.OK
+        else -> ChipTone.WARN
+    }
+    val label = when {
+        running == null -> "未运行"
+        running.authorized -> "已授权"
+        else -> "未授权"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LabeledStatusChip(text = label, tone = tone)
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = if (busy) "执行中" else "${journalCount} 条可撤销",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
