@@ -168,6 +168,8 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          # R6 需要 PR 正文：`tools-rewrite: <理由>` 是工具链大额删行的免责通道
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           # 注释宣称「本地同款可跑 --self-test」，CI 也必须真跑一遍 ——
           # 否则自测写了却不执行，规则失灵仍会静默放行（空跑通过）。
