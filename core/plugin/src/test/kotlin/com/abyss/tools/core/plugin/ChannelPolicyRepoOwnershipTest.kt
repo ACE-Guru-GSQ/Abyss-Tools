@@ -30,7 +30,8 @@ class ChannelPolicyRepoOwnershipTest {
 
     @Test
     fun `末段逐字相等 通过`() {
-        assertNull(ChannelPolicy.validateEntry(entry("app-manager", "abyss-tool/abyss-plugin-app-manager")))
+        val why = ChannelPolicy.validateEntry(entry("app-manager", "abyss-tool/abyss-plugin-app-manager"))
+        assertNull("合规条目不应被拒，实测理由：$why", why)
     }
 
     @Test
@@ -53,7 +54,8 @@ class ChannelPolicyRepoOwnershipTest {
             "abyss-tool/abyss-plugin-app-manager",
             "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-app-manager/main/patches/index.json",
         )
-        assertNull(ChannelPolicy.validateEntry(ok))
+        val whyOk = ChannelPolicy.validateEntry(ok)
+        assertNull("合规条目不应被拒，实测理由：$whyOk", whyOk)
 
         val foreign = entry(
             "app-manager",
