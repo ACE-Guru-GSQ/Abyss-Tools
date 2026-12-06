@@ -32,8 +32,8 @@ class PluginFrameworkTest {
         assertTrue(index.plugins.all { it.versionSemVer != null })
         assertTrue(index.plugins.all { it.repo.startsWith("abyss-tool/abyss-plugin-") })
         assertTrue(index.plugins.all { it.patchChannel != null })
-        // id 与仓库末段一一对应（索引完整性的核心不变式）
-        assertTrue(index.plugins.all { it.repo.endsWith(it.id) })
+        // id 与仓库末段逐字相等（索引完整性的核心不变式；#126 起不再接受后缀匹配）
+        assertTrue(index.plugins.all { it.repo.substringAfterLast('/') == it.id })
         // id 唯一
         assertEquals(index.plugins.size, index.plugins.map { it.id }.toSet().size)
         // v0.8.0 大内置化归档 + ADR-100 D-4 虚拟机收编：均不占据插件中心位次
