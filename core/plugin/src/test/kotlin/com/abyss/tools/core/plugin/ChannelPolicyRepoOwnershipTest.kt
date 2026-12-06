@@ -29,12 +29,12 @@ class ChannelPolicyRepoOwnershipTest {
     )
 
     @Test
-    fun `末段逐字相等 -> 合规`() {
+    fun `末段逐字相等 通过`() {
         assertNull(ChannelPolicy.validateEntry(entry("app-manager", "abyss-tool/abyss-plugin-app-manager")))
     }
 
     @Test
-    fun `id 只是末段后缀 -> 拒收（旧 endsWith 会放行）`() {
+    fun `id 只是末段后缀 拒收（旧 endsWith 会放行）`() {
         // endsWith("app-manager") 对 "abyss-plugin-old-app-manager" 成立，逐字相等不成立
         val why = ChannelPolicy.validateEntry(entry("app-manager", "abyss-tool/abyss-plugin-old-app-manager"))
         assertNotNull("子串冒充必须被拒", why)
@@ -42,7 +42,7 @@ class ChannelPolicyRepoOwnershipTest {
     }
 
     @Test
-    fun `末段多出尾巴 -> 拒收`() {
+    fun `末段多出尾巴 拒收`() {
         assertNotNull(ChannelPolicy.validateEntry(entry("app-manager", "abyss-tool/abyss-plugin-app-manager-v2")))
     }
 
