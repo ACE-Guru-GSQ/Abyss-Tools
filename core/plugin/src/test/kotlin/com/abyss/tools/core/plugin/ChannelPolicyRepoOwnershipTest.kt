@@ -23,7 +23,7 @@ class ChannelPolicyRepoOwnershipTest {
         id = id,
         name = "测试插件",
         repo = repo,
-        category = "engine",
+        category = "tools",
         version = "1.0.0",
         patchChannel = patchChannel,
     )
